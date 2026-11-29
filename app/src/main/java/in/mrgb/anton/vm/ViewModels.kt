@@ -74,6 +74,10 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
     val older = window.older
     /** One read of the conversation at a time, so an earlier read never lands over a page read after it. */
     private val conversationLock = Mutex()
+    private val bundleReads = LatestRead()
+    private val joinReads = LatestRead()
+    private val diffReads = LatestRead()
+    private val todoReads = LatestRead()
 
     init {
         refresh()
@@ -118,23 +122,30 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
     }
 
     private fun refreshDiffs() = viewModelScope.launch {
-        runCatching { repo.sessionDiffs(sessionId) }.onSuccess { _diffs.value = it }
+        val read = diffReads.begin()
+        runCatching { repo.sessionDiffs(sessionId) }.onSuccess { diffReads.land(read) { _diffs.value = it } }
     }
 
     private fun refreshTodos() = viewModelScope.launch {
-        runCatching { repo.todos(sessionId) }.onSuccess { _todos.value = it }
+        val read = todoReads.begin()
+        runCatching { repo.todos(sessionId) }.onSuccess { todoReads.land(read) { _todos.value = it } }
     }
 
     fun refresh(diffs: Boolean = true) = viewModelScope.launch {
-        runCatching { repo.session(sessionId) }.onSuccess { _bundle.value = it }.onFailure { error.value = it.message }
+        val read = bundleReads.begin()
+        runCatching { repo.session(sessionId) }.onSuccess { bundleReads.land(read) { _bundle.value = it } }.onFailure { error.value = it.message }
         conversationLock.withLock {
             runCatching { repo.conversation(sessionId, window) }.onSuccess { _messages.value = it.messages; _settlements.value = it.settlements }
         }
         // Only a message that joined another reply, or one sent while the agent works, can need moving.
         val joined = _settlements.value.any { it.answeredBySubmissionId != null && it.answeredBySubmissionId != it.submissionId }
-        if (joined || _bundle.value?.session?.working == true) runCatching { repo.joins(sessionId) }.onSuccess { _joins.value = it }
-        else _joins.value = emptyList()
-        if (diffs) runCatching { repo.sessionDiffs(sessionId) }.onSuccess { _diffs.value = it }
+        val joinRead = joinReads.begin()
+        if (joined || _bundle.value?.session?.working == true) runCatching { repo.joins(sessionId) }.onSuccess { joinReads.land(joinRead) { _joins.value = it } }
+        else joinReads.land(joinRead) { _joins.value = emptyList() }
+        if (diffs) {
+            val diffRead = diffReads.begin()
+            runCatching { repo.sessionDiffs(sessionId) }.onSuccess { diffReads.land(diffRead) { _diffs.value = it } }
+        }
     }
 
     fun loadModels() = viewModelScope.launch {
@@ -190,6 +201,7 @@ class IncognitoViewModel(private val repo: AntonRepository, private val id: Stri
     private val cleanup = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var pollJob: Job? = null
     private var closed = false
+    private val reads = LatestRead()
 
     init {
         refresh()
@@ -200,8 +212,9 @@ class IncognitoViewModel(private val repo: AntonRepository, private val id: Stri
     }
 
     fun refresh() = viewModelScope.launch {
+        val read = reads.begin()
         runCatching { repo.incognitoConversation(id) }
-            .onSuccess { _messages.value = it.messages; _settlements.value = it.settlements }
+            .onSuccess { reads.land(read) { _messages.value = it.messages; _settlements.value = it.settlements } }
     }
 
     fun loadModels() = viewModelScope.launch {
@@ -269,11 +282,14 @@ class ProjectsViewModel(private val repo: AntonRepository) : ViewModel() {
     val coordinatorOlder = MutableStateFlow(ConversationWindow.Older())
     private var olderWatch: Job? = null
 
+    private val spaceReads = LatestRead()
+
     init { refresh() }
 
     fun refresh() = viewModelScope.launch {
+        val read = spaceReads.begin()
         runCatching { repo.spaces() }
-            .onSuccess { _spaces.value = it; error.value = null }
+            .onSuccess { spaceReads.land(read) { _spaces.value = it; error.value = null } }
             .onFailure { error.value = it.message }
     }
 
