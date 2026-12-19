@@ -21,6 +21,7 @@ class EventsStreamTest {
         assertEquals("state", task.what)
         assertEquals("project1", EventsStream.change(null, """{"kind":"space","id":"project1","what":"threads"}""")!!.id)
         assertEquals("sessions", EventsStream.change("sessions", "{}")!!.name)
+        assertEquals("skill-insights", EventsStream.change(null, """{"kind":"skill-insights"}""")!!.name)
         listOf("{}", "not json", "null", """{"kind":"heartbeat"}""").forEach { assertNull(EventsStream.change(null, it)) }
     }
 

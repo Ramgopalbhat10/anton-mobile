@@ -160,6 +160,10 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
     }
 
     /** Where the agent read each message sent while it worked, so the thread can show it there. */
+    suspend fun skillInsights(days: Int = 30) = get<SkillInsightsDto>("/api/insights/skills?days=$days")
+
+    suspend fun taskSkills(id: String) = get<TaskSkillsResponse>("/api/sessions/$id/skill-usage").skills
+
     suspend fun sessionJoins(id: String): List<JoinDto> = get<JoinsResponse>("/api/sessions/$id/joins").joins
 
     /** The agent's todo list for the task — the list the web's composer pill shows. */

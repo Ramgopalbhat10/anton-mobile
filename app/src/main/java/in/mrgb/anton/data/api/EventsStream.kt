@@ -27,7 +27,7 @@ object EventsStream {
     fun change(type: String?, data: String): Event.Change? {
         val payload = runCatching { Json.parseToJsonElement(data) as? JsonObject }.getOrNull()
         val kind = payload?.get("kind").str() ?: type?.takeUnless { it == "message" }
-        if (kind !in setOf("sessions", "task", "spaces", "space", "models")) return null
+        if (kind !in setOf("sessions", "task", "spaces", "space", "models", "skill-insights")) return null
         return Event.Change(kind!!, data, payload?.get("id").str(), payload?.get("what").str())
     }
 

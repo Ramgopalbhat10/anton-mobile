@@ -27,9 +27,14 @@ class TasksViewModel(private val repo: AntonRepository) : ViewModel() {
     private val _query = MutableStateFlow("")
     val query = _query.asStateFlow()
     val error = MutableStateFlow<String?>(null)
+    /** The skills that wrote the most of what merged in 30 days, as Home on the web shows them. */
+    private val _topSkills = MutableStateFlow<List<SkillRowDto>>(emptyList())
+    val topSkills = _topSkills.asStateFlow()
 
     init {
         refresh()
+        refreshSkills()
+        viewModelScope.launch { repo.changes.collect { e -> if (e.name == "skill-insights") refreshSkills() } }
         // SSE invalidation: a `sessions` change, or a task's state, PR or settlement changing, refetches the list.
         // Poll on top so a dead stream can't leave the app stale; slowly while the stream is up.
         viewModelScope.launch {
@@ -44,6 +49,10 @@ class TasksViewModel(private val repo: AntonRepository) : ViewModel() {
         runCatching { repo.sessions() }
             .onSuccess { _sessions.value = it; error.value = null }
             .onFailure { error.value = it.message }
+    }
+
+    fun refreshSkills() = viewModelScope.launch {
+        runCatching { repo.skillInsights() }.onSuccess { r -> _topSkills.value = r.skills.filter { it.credit > 0 }.take(5) }
     }
 
     fun setTab(t: TasksTab) { _tab.value = t }
@@ -63,6 +72,9 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
     val diffs = _diffs.asStateFlow()
     private val _todos = MutableStateFlow<List<TodoDto>>(emptyList())
     val todos = _todos.asStateFlow()
+    private val _skills = MutableStateFlow<List<TaskSkillDto>>(emptyList())
+    /** The skills the task asked for or activated, shown under its pull request. */
+    val skills = _skills.asStateFlow()
     private val _models = MutableStateFlow<List<ModelDto>>(emptyList())
     val models = _models.asStateFlow()
     val draft = MessageDraft(viewModelScope)
@@ -78,10 +90,12 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
     private val joinReads = LatestRead()
     private val diffReads = LatestRead()
     private val todoReads = LatestRead()
+    private val skillReads = LatestRead()
 
     init {
         refresh()
         refreshTodos()
+        refreshSkills()
         viewModelScope.launch { runCatching { repo.api.sessionReasoning(sessionId) }.onSuccess { reasoning.value = it } }
         // The composer chip names the model from the catalog, so load it up front.
         loadModels()
@@ -92,6 +106,7 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
                     when (e.what) {
                         "files" -> refreshDiffs()
                         "todos" -> refreshTodos()
+                        "skills" -> refreshSkills()
                         else -> refresh(diffs = e.what == null || e.what == "state")
                     }
                 }
@@ -109,7 +124,7 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
                 kotlinx.coroutines.delay(if (live && _bundle.value?.session?.working != true) SAFETY_NET_MS else 4_000)
                 // A stream that is up sends `files` for every change to the diff, and `todos` for every new list.
                 refresh(diffs = !repo.live.value)
-                if (!repo.live.value) refreshTodos()
+                if (!repo.live.value) { refreshTodos(); refreshSkills() }
             }
         }
     }
@@ -129,6 +144,11 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
     private fun refreshTodos() = viewModelScope.launch {
         val read = todoReads.begin()
         runCatching { repo.todos(sessionId) }.onSuccess { todoReads.land(read) { _todos.value = it } }
+    }
+
+    private fun refreshSkills() = viewModelScope.launch {
+        val read = skillReads.begin()
+        runCatching { repo.taskSkills(sessionId) }.onSuccess { skillReads.land(read) { _skills.value = it } }
     }
 
     fun refresh(diffs: Boolean = true) = viewModelScope.launch {

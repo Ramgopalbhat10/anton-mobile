@@ -32,6 +32,8 @@ class ChangeRefreshTest {
                         path == "/api/mobile/sessions/t1" -> """{"session":{"id":"t1","title":"Task"}}"""
                         path == "/api/agents/coder/t1" -> """{"messages":[{"id":"u1","role":"user","parts":[{"type":"text","text":"hi"}]}],"window":{"before":null,"total":1}}"""
                         path.endsWith("/changes") -> """{"patch":""}"""
+                        path == "/api/insights/skills" -> """{"days":30,"skills":[{"skill":"tdd","credit":2.4,"mergedShaped":3},{"skill":"idle","credit":0}]}"""
+                        path == "/api/sessions/t1/skill-usage" -> """{"skills":[{"skill":"tdd","activated":true,"trigger":"user_named","mergedShare":0.6}]}"""
                         else -> "{}"
                     }
                     return MockResponse().setHeader("Content-Type", "application/json").setBody(body)
@@ -65,6 +67,37 @@ class ChangeRefreshTest {
                 assertEquals(1, server.count("/api/mobile/sessions"))
                 server.signal("""{"kind":"task","id":"t1","what":"state"}""")
                 await { server.count("/api/mobile/sessions") == 2 }
+                vm
+            }
+        }
+    }
+
+    @Test fun theTaskListReadsSkillsThatShippedAgainWhenACreditChanges() {
+        Server().use { server ->
+            withMain {
+                val vm = TasksViewModel(server.repo)
+                await { vm.topSkills.value.isNotEmpty() }
+                assertEquals(listOf("tdd"), vm.topSkills.value.map { it.skill })
+                server.signal("""{"kind":"skill-insights"}""")
+                await { server.count("/api/insights/skills") == 2 }
+                assertEquals(1, server.count("/api/mobile/sessions"))
+                vm
+            }
+        }
+    }
+
+    @Test fun aTasksSkillsChangingReadsOnlyItsSkills() {
+        Server().use { server ->
+            withMain {
+                val vm = ThreadViewModel(server.repo, "t1")
+                await { vm.skills.value.isNotEmpty() && vm.messages.value.size == 1 }
+                assertEquals(0.6, vm.skills.value.single().mergedShare!!, 0.0)
+                delay(300)
+                val conversation = server.count("/api/agents/coder/t1")
+                server.signal("""{"kind":"task","id":"t1","what":"skills"}""")
+                await { server.count("/api/sessions/t1/skill-usage") == 2 }
+                delay(200)
+                assertEquals(conversation, server.count("/api/agents/coder/t1"))
                 vm
             }
         }

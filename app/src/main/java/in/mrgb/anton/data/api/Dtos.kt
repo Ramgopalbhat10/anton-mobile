@@ -288,3 +288,25 @@ data class ThreadReportDto(
 )
 
 data class ThreadCardAction(val pending: Boolean = false, val error: String? = null)
+
+/** One skill's row on GET /api/insights/skills: build credit is merged pull requests' worth of surviving lines it wrote. */
+@Serializable
+data class SkillRowDto(val skill: String = "", val credit: Double = 0.0, val mergedShaped: Int = 0, val linesMerged: Int = 0)
+
+@Serializable
+data class SkillInsightsDto(val days: Int = 30, val skills: List<SkillRowDto> = emptyList())
+
+/** A skill a task asked for or activated, from GET /api/sessions/:id/skill-usage. */
+@Serializable
+data class TaskSkillDto(
+    val skill: String = "",
+    val named: Boolean = false,
+    val activated: Boolean = false,
+    val trigger: String? = null,
+    val linesAdded: Double = 0.0,
+    /** Its share of the latest merged pull request; null until one merges. */
+    val mergedShare: Double? = null,
+)
+
+@Serializable
+data class TaskSkillsResponse(val skills: List<TaskSkillDto> = emptyList())
