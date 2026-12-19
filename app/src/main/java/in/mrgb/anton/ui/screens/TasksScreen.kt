@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import `in`.mrgb.anton.data.api.SessionDto
+import `in`.mrgb.anton.data.api.SkillRowDto
 import `in`.mrgb.anton.ui.components.*
 import `in`.mrgb.anton.ui.theme.Anton
 import `in`.mrgb.anton.ui.theme.Lucide
@@ -113,6 +114,7 @@ fun TasksScreen(
     error: String? = null,
     tabIndex: Int = 0,
     onNav: (Int) -> Unit = {},
+    topSkills: List<SkillRowDto> = emptyList(),
 ) {
     var searching by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
@@ -155,6 +157,9 @@ fun TasksScreen(
             }
             AntonRefreshBox(onRefresh, Modifier.weight(1f)) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 104.dp)) {
+                    if (tab == TasksTab.All && query.isBlank() && topSkills.isNotEmpty()) {
+                        item(key = "top-skills") { TopSkillsCard(topSkills, Modifier.padding(horizontal = Space.Gutter).padding(top = 12.dp, bottom = 4.dp)) }
+                    }
                     for (kind in groups) {
                         val rows = shown.filter { it.glyph() == kind }
                         if (rows.isEmpty()) continue

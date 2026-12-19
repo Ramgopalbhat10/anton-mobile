@@ -83,6 +83,10 @@ class AntonRepository(val api: AntonApi, changeEvents: Flow<EventsStream.Event.C
 
     suspend fun todos(id: String) = api.sessionTodos(id)
 
+    suspend fun skillInsights(days: Int = 30) = api.skillInsights(days)
+
+    suspend fun taskSkills(id: String) = api.taskSkills(id)
+
     /** The task's file diffs: the unpushed changes, or the whole branch when nothing was pushed. */
     suspend fun sessionDiffs(id: String): List<`in`.mrgb.anton.data.api.FileDiff> {
         val unpushed = api.sessionChanges(id)

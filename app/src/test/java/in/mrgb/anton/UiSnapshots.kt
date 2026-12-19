@@ -17,6 +17,8 @@ import com.android.ide.common.rendering.api.SessionParams.RenderingMode
 import com.android.resources.ScreenOrientation
 import `in`.mrgb.anton.data.api.AskOptionDto
 import `in`.mrgb.anton.data.api.CheckRunDto
+import `in`.mrgb.anton.data.api.SkillRowDto
+import `in`.mrgb.anton.data.api.TaskSkillDto
 import `in`.mrgb.anton.data.api.DiffLine
 import `in`.mrgb.anton.data.api.FileDiff
 import `in`.mrgb.anton.data.api.MessageDto
@@ -232,6 +234,34 @@ class UiSnapshots {
             sessions = tasks, tab = TasksTab.All, query = "",
             onTab = {}, onQuery = {}, onOpen = {}, onNew = {}, onRefresh = {},
             tabIndex = 0, onNav = {},
+        )
+    }
+
+    @Test
+    fun tasksScreenSkillsThatShipped() = snap {
+        TasksScreen(
+            sessions = tasks, tab = TasksTab.All, query = "",
+            onTab = {}, onQuery = {}, onOpen = {}, onNew = {}, onRefresh = {},
+            tabIndex = 0, onNav = {},
+            topSkills = listOf(SkillRowDto("tdd", 3.4, 9), SkillRowDto("frontend-design", 2.1, 6), SkillRowDto("db-migrations", 1.2, 3), SkillRowDto("pdf", 0.6, 1)),
+        )
+    }
+
+    @Test
+    fun threadPrSkills() = snap {
+        ThreadScreen(
+            bundle = SessionBundleDto(session = tasks[2], pullRequest = prJson),
+            messages = threadMessages,
+            diffs = diffFiles,
+            models = models, reasoning = null, sending = false,
+            webUrl = "https://code.mrgb.in",
+            skills = listOf(
+                TaskSkillDto("tdd", named = true, activated = true, trigger = "user_named", linesAdded = 120.0, mergedShare = 0.62),
+                TaskSkillDto("frontend-design", activated = true, trigger = "agent_chose", linesAdded = 40.0, mergedShare = 0.21),
+                TaskSkillDto("xlsx", named = true),
+            ),
+            onBack = {}, onSend = { _, _ -> }, onAbort = {}, onStop = {},
+            onModel = { _, _ -> }, onLoadModels = {},
         )
     }
 

@@ -61,6 +61,7 @@ fun ThreadScreen(
     joins: List<JoinDto> = emptyList(),
     settlements: List<SettlementDto> = emptyList(),
     todos: List<TodoDto> = emptyList(),
+    skills: List<`in`.mrgb.anton.data.api.TaskSkillDto> = emptyList(),
     onBack: () -> Unit,
     onSend: (String, OutgoingDraft) -> Unit,
     onAbort: () -> Unit,
@@ -147,7 +148,7 @@ fun ThreadScreen(
                     }
                 }
                 if (diffs.isNotEmpty()) item { DiffCard(diffs) { showDiffs = true } }
-                bundle?.pullRequest?.let { pr -> item { PrCard(pr, s) } }
+                bundle?.pullRequest?.let { pr -> item { PrCard(pr, s, skills) } }
                 bundle?.waiting?.lastOrNull()?.let { w ->
                     item { QueuedNote(w.text) }
                 }
@@ -310,7 +311,7 @@ fun ThreadCard(p: PartDto) {
 
 /** The task's pull request — reply-cards anatomy: icon tile, PR title, branch → base, checks, action. */
 @Composable
-private fun PrCard(pr: kotlinx.serialization.json.JsonObject, s: `in`.mrgb.anton.data.api.SessionDto?) {
+private fun PrCard(pr: kotlinx.serialization.json.JsonObject, s: `in`.mrgb.anton.data.api.SessionDto?, skills: List<`in`.mrgb.anton.data.api.TaskSkillDto> = emptyList()) {
     val url = (pr["url"] as? JsonPrimitive)?.content.orEmpty()
     val state = (pr["state"] as? JsonPrimitive)?.content.orEmpty()
     if (url.isBlank()) return
@@ -363,6 +364,7 @@ private fun PrCard(pr: kotlinx.serialization.json.JsonObject, s: `in`.mrgb.anton
                 if (prState?.approved == true) Text("Approved", style = Type.Meta, color = Anton.SuccessText)
             }
         }
+        PrSkills(skills, Modifier.padding(start = 52.dp, end = 16.dp, bottom = 12.dp))
         Row(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
             AntonButton("Open on GitHub", onClick = open, variant = ButtonVariant.Outline, icon = Lucide.Github, modifier = Modifier.fillMaxWidth())
         }

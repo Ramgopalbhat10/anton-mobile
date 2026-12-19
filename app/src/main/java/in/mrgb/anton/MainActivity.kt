@@ -111,6 +111,7 @@ private fun App() {
                 onRefresh = vm::refresh,
                 error = vm.error.collectAsState().value,
                 tabIndex = tabIndex, onNav = nav,
+                topSkills = vm.topSkills.collectAsState().value,
             )
         }
         is Screen.Projects -> {
@@ -183,6 +184,7 @@ private fun App() {
                 joins = vm.joins.collectAsState().value,
                 settlements = vm.settlements.collectAsState().value,
                 todos = vm.todos.collectAsState().value,
+                skills = vm.skills.collectAsState().value,
                 onBack = { back.removeAt(back.lastIndex) },
                 onSend = vm::send,
                 onAnswer = vm::answer,
