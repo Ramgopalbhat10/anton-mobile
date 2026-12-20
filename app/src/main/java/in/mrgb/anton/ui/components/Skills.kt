@@ -16,12 +16,17 @@ import `in`.mrgb.anton.ui.theme.Anton
 import `in`.mrgb.anton.ui.theme.Type
 import java.util.Locale
 
-/** Build credit as the web writes it (src/web/lib/format.ts `creditText`): merged pull requests' worth. */
+/** Build credit as the web writes it (src/web/lib/format.ts `creditText`): merged pull requests' worth, two places below one so a 15% share does not read as 0.1. */
 fun creditText(credit: Double): String = when {
     credit <= 0 -> "0"
-    credit < 0.05 -> "<0.1"
+    credit < 0.01 -> "<0.01"
+    credit < 1 -> (Math.round(credit * 100) / 100.0).toString().removeSuffix(".0")
     else -> String.format(Locale.US, "%.1f", credit)
 }
+
+/** "0.15 of 1 PR", as the web's `mergedText`: build credit out of the merged pull requests the skill has lines in. */
+fun mergedText(row: SkillRowDto): String =
+    if (row.mergedShaped == 0) "–" else "${creditText(row.credit)} of ${row.mergedShaped} ${if (row.mergedShaped == 1) "PR" else "PRs"}"
 
 /** The skills that wrote the most of what merged, as bars; mirrors src/web/components/home/top-skills.tsx. */
 @Composable
@@ -38,7 +43,7 @@ fun TopSkillsCard(rows: List<SkillRowDto>, modifier: Modifier = Modifier) {
                         Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Anton.Hover)) {
                             Box(Modifier.fillMaxHeight().fillMaxWidth((row.credit / top).toFloat().coerceIn(0.04f, 1f)).clip(RoundedCornerShape(3.dp)).background(Anton.Accent))
                         }
-                        Text("${creditText(row.credit)} PRs", style = Type.Num, color = Anton.TextSecondary)
+                        Text(mergedText(row), style = Type.Num, color = Anton.TextSecondary)
                     }
                 }
             }

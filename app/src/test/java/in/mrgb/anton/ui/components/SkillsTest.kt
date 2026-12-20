@@ -1,12 +1,15 @@
 package `in`.mrgb.anton.ui.components
 
+import `in`.mrgb.anton.data.api.SkillRowDto
 import `in`.mrgb.anton.data.api.TaskSkillDto
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class SkillsTest {
     @Test fun creditReadsAsTheWebWritesIt() {
-        assertEquals(listOf("0", "<0.1", "0.6", "2.4"), listOf(0.0, 0.01, 0.6, 2.44).map(::creditText))
+        assertEquals(listOf("0", "<0.01", "0.15", "0.6", "2.4"), listOf(0.0, 0.004, 0.15, 0.6, 2.44).map(::creditText))
+        assertEquals("0.15 of 1 PR", mergedText(SkillRowDto(skill = "a", credit = 0.15, mergedShaped = 1)))
+        assertEquals("2.4 of 3 PRs", mergedText(SkillRowDto(skill = "b", credit = 2.44, mergedShaped = 3)))
     }
 
     @Test fun aChipSaysHowTheSkillCameInAndWhatItWroteOnceMerged() {
