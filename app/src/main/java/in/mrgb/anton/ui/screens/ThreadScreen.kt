@@ -102,6 +102,11 @@ fun ThreadScreen(
             Box {
                 GhostIconButton(Lucide.Ellipsis, "More", tint = if (menu) Anton.TextPrimary else Anton.IconTertiary) { menu = true }
                 AntonDropdown(expanded = menu, onDismiss = { menu = false }, alignEnd = true, minWidth = 200.dp) {
+                    val taskMenu = LocalTaskMenu.current
+                    if (s != null && taskMenu != null) {
+                        MenuItem("Rename, pin, move…", icon = Lucide.Pencil, onClick = { menu = false; taskMenu(s) })
+                        MenuSeparator()
+                    }
                     MenuItem("Open in web", icon = Lucide.ExternalLink, onClick = {
                         menu = false
                         ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(webUrl)))

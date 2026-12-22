@@ -303,6 +303,23 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
             }
         }
 
+    private suspend fun patchSession(id: String, change: JsonObject) = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(url("/api/sessions/$id")).withAuth()
+            .patch(change.toString().toRequestBody("application/json".toMediaType())).build()
+        http.newCall(req).execute().use { if (!it.isSuccessful) throw ApiError(it.code, it.body?.string().orEmpty()) }
+    }
+
+    suspend fun editTask(id: String, title: String? = null, pinned: Boolean? = null, resolved: Boolean? = null) =
+        patchSession(id, kotlinx.serialization.json.buildJsonObject {
+            title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
+            pinned?.let { put("pinned", kotlinx.serialization.json.JsonPrimitive(it)) }
+            resolved?.let { put("resolved", kotlinx.serialization.json.JsonPrimitive(it)) }
+        })
+
+    /** Null takes the task out of its project. */
+    suspend fun moveTask(id: String, spaceId: String?) =
+        patchSession(id, JsonObject(mapOf("spaceId" to kotlinx.serialization.json.JsonPrimitive(spaceId))))
+
     suspend fun deleteSession(id: String) = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url("/api/sessions/$id")).withAuth().delete().build()
         http.newCall(req).execute().use { res ->

@@ -29,7 +29,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.clickable
 import `in`.mrgb.anton.ui.components.AntonSheet
+import `in`.mrgb.anton.ui.components.ErrorNotice
+import `in`.mrgb.anton.ui.components.LocalTaskMenu
+import `in`.mrgb.anton.ui.components.TaskMenuActions
+import `in`.mrgb.anton.ui.components.TaskMenuSheet
 import `in`.mrgb.anton.ui.components.EmptyState
 import `in`.mrgb.anton.ui.components.SectionLabel
 import `in`.mrgb.anton.ui.components.contentWidth
@@ -95,14 +100,19 @@ private fun App() {
         )
     }
 
+    val taskActions = viewModel<TaskActionsViewModel>(factory = factory { TaskActionsViewModel(app.repository) })
+    val hidden = taskActions.hidden.collectAsState().value
+    val actionError = taskActions.error.collectAsState().value
+    var menuTask by remember { mutableStateOf<`in`.mrgb.anton.data.api.SessionDto?>(null) }
     val auto = app.repository.auto.collectAsState().value
     // Pixel-class gesture nav + camera cutout: keep headers/FAB/tab bar inside the safe area.
+    CompositionLocalProvider(LocalTaskMenu provides { taskActions.loadSpaces(); menuTask = it }) {
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
     when (val s = screen) {
         is Screen.Tasks -> {
             val vm = tasksVm(app)
             TasksScreen(
-                sessions = vm.sessions.collectAsState().value,
+                sessions = vm.sessions.collectAsState().value.filter { it.id !in hidden },
                 tab = vm.tab.collectAsState().value,
                 query = vm.query.collectAsState().value,
                 onTab = vm::setTab,
@@ -133,7 +143,7 @@ private fun App() {
             }
             ProjectDetailScreen(
                 space = vm.detail.collectAsState().value,
-                threads = vm.threads.collectAsState().value,
+                threads = vm.threads.collectAsState().value.filter { it.id !in hidden },
                 onBack = { back.removeAt(back.lastIndex) },
                 onOpenThread = { push(Screen.Thread(it)) },
                 onOpenCoordinator = { push(Screen.Coordinator(s.id, it)) },
@@ -248,6 +258,27 @@ private fun App() {
             ) }
         }
     }
+    actionError?.let { text ->
+        Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = 76.dp).clickable { taskActions.error.value = null }) { ErrorNotice(text) }
+    }
+    }
+    }
+
+    menuTask?.let { task ->
+        TaskMenuSheet(
+            task, taskActions.spaces.collectAsState().value,
+            TaskMenuActions(
+                rename = { taskActions.rename(task.id, it) },
+                pin = { taskActions.pin(task.id, it) },
+                resolve = { taskActions.resolve(task.id, it) },
+                move = { taskActions.move(task.id, it) },
+                delete = {
+                    if ((back.last() as? Screen.Thread)?.id == task.id && back.size > 1) back.removeAt(back.lastIndex)
+                    taskActions.delete(task.id)
+                },
+            ),
+            onDismiss = { menuTask = null },
+        )
     }
 
     if (newTask) {

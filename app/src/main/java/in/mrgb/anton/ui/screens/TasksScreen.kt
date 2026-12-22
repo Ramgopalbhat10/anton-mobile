@@ -2,6 +2,7 @@ package `in`.mrgb.anton.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -160,8 +161,13 @@ fun TasksScreen(
                     if (tab == TasksTab.All && query.isBlank() && topSkills.isNotEmpty()) {
                         item(key = "top-skills") { TopSkillsCard(topSkills, Modifier.padding(horizontal = Space.Gutter).padding(top = 12.dp, bottom = 4.dp)) }
                     }
+                    val pinned = shown.filter { it.pinnedAt != null }
+                    if (pinned.isNotEmpty()) {
+                        item(key = "h-pinned") { SectionLabel("Pinned", pinned.size) }
+                        items(pinned, key = { it.id }) { s -> TaskRow(s, onOpen) }
+                    }
                     for (kind in groups) {
-                        val rows = shown.filter { it.glyph() == kind }
+                        val rows = shown.filter { it.pinnedAt == null && it.glyph() == kind }
                         if (rows.isEmpty()) continue
                         item(key = "h-$kind") { SectionLabel(kind.label, rows.size) }
                         items(rows, key = { it.id }) { s -> TaskRow(s, onOpen) }
@@ -186,7 +192,9 @@ fun TasksScreen(
 
 /** Mirrors src/web/components/task-row.tsx: glyph + title + PR + age; one facts line below. */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun TaskRow(s: SessionDto, onOpen: (String) -> Unit) {
+    val menu = LocalTaskMenu.current
     val glyph = s.glyph()
     val dim = glyph == GlyphKind.Resolved || glyph == GlyphKind.Idle
     Column(
@@ -194,7 +202,7 @@ fun TaskRow(s: SessionDto, onOpen: (String) -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(Radius.Card))
-            .clickable { onOpen(s.id) }
+            .combinedClickable(onLongClickLabel = "Task actions", onLongClick = menu?.let { { it(s) } }) { onOpen(s.id) }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {

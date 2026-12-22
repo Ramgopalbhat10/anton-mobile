@@ -17,7 +17,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +45,11 @@ class AntonRepository(val api: AntonApi, changeEvents: Flow<EventsStream.Event.C
 
     private val _live = MutableStateFlow(false)
 
+    /** Changes the app itself made, so its screens read again without waiting for the stream. */
+    private val own = MutableSharedFlow<EventsStream.Event.Change>(extraBufferCapacity = 8)
+
+    fun changed() { own.tryEmit(EventsStream.Event.Change("sessions", null)) }
+
     /**
      * Whether the event stream is open now. While it is, screens hear of every change and poll only as a slow safety
      * net; the stream notices a dead connection within a minute ([AntonApi.sseHttp]), and then they poll as before.
@@ -53,7 +60,7 @@ class AntonRepository(val api: AntonApi, changeEvents: Flow<EventsStream.Event.C
      * Any server change, as named by /api/events. Restarts with backoff when the stream drops. One connection is
      * shared by every screen listening, instead of one each.
      */
-    val changes: Flow<EventsStream.Event.Change> = changeEvents ?: flow {
+    val changes: Flow<EventsStream.Event.Change> = merge(own, changeEvents ?: flow {
         try {
             while (currentCoroutineContext().isActive) {
                 EventsStream.stream(api).catch { /* Retry both errors and clean EOF. */ }.collect { event ->
@@ -70,7 +77,7 @@ class AntonRepository(val api: AntonApi, changeEvents: Flow<EventsStream.Event.C
         } finally {
             _live.value = false
         }
-    }.shareIn(scope, SharingStarted.WhileSubscribed(5_000))
+    }.shareIn(scope, SharingStarted.WhileSubscribed(5_000)))
 
     suspend fun sessions(): List<SessionDto> = api.sessions()
 
