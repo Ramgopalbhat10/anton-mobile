@@ -1,5 +1,6 @@
 package `in`.mrgb.anton.ui.theme
 
+import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.IndicationNodeFactory
@@ -13,12 +14,14 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -288,8 +291,14 @@ object PressHighlight : IndicationNodeFactory {
 
 @Composable
 fun AntonTheme(content: @Composable () -> Unit) {
+    // Sheets open their own window and take its icon colors from the system theme; Anton is always dark.
+    val system = LocalConfiguration.current
+    val dark = remember(system) {
+        Configuration(system).apply { uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES }
+    }
     MaterialTheme(colorScheme = scheme, typography = typography) {
         CompositionLocalProvider(
+            LocalConfiguration provides dark,
             LocalIndication provides PressHighlight,
             LocalTextSelectionColors provides TextSelectionColors(Anton.Accent, Anton.Accent.copy(alpha = 0.3f)),
             content = content,
