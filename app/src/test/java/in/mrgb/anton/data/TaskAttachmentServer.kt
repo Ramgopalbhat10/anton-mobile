@@ -29,6 +29,7 @@ internal class TaskAttachmentServer : AutoCloseable {
     var malformedUpload = false
     var admissionStatus = 200
     var rawStatus = 200
+    var decisionStatus = 200
     val api: AntonApi
     val repo: AntonRepository
 
@@ -38,6 +39,8 @@ internal class TaskAttachmentServer : AutoCloseable {
                 requests += request
                 val url = request.requestUrl!!
                 return when {
+                    request.method == "POST" && Regex("/(mail|tool-approvals)/[^/]+$").containsMatchIn(url.encodedPath) ->
+                        if (decisionStatus != 200) MockResponse().setResponseCode(decisionStatus) else response("""{"id":"${url.pathSegments.last()}"}""")
                     url.encodedPath == "/api/sessions" ->
                         if (createStatus != 200) MockResponse().setResponseCode(createStatus).setBody("Create failed")
                         else response("""{"session":{"id":"$nextSessionId","title":"What is this image about?"}}""")

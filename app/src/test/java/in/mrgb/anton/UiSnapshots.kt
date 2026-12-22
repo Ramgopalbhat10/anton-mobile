@@ -384,6 +384,20 @@ class UiSnapshots {
     }
 
     @Test
+    fun approvalCards() = snap {
+        val args = kotlinx.serialization.json.JsonObject(mapOf("job_id" to kotlinx.serialization.json.JsonPrimitive("nightly-sync"), "wait" to kotlinx.serialization.json.JsonPrimitive(true)))
+        val call = `in`.mrgb.anton.data.api.ToolApprovalDto("tool_1", "composio__databricks__submit_run", "composio:databricks", args, "pending")
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
+            `in`.mrgb.anton.ui.components.ToolApprovalCard(call, busy = false, error = null) {}
+            `in`.mrgb.anton.ui.components.MailApprovalCard(
+                `in`.mrgb.anton.data.api.MailApprovalDto("mail_1", "Release notes for Friday", listOf("team@example.com"), body = "Hi all,\n\nThe release goes out on Friday at 10:00.", state = "pending"),
+                busy = false, error = null,
+            ) {}
+            `in`.mrgb.anton.ui.components.ToolApprovalCard(call.copy(state = "done", result = "ok"), busy = false, error = null) {}
+        }
+    }
+
+    @Test
     fun threadTodos() = snap {
         ThreadScreen(
             bundle = SessionBundleDto(session = tasks[2].copy(working = true, threadState = "working")),
