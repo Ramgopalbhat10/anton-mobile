@@ -211,7 +211,7 @@ fun ModelPicker(
 
     Column(modifier.fillMaxWidth()) {
         AntonInput(
-            q, { q = it },
+            q, { q = it; autoPage = false },
             placeholder = "Search models…",
             leadingIcon = Lucide.Search,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
