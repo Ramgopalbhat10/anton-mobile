@@ -52,6 +52,8 @@ android {
             excludes += "META-INF/DEPENDENCIES"
             // OkHttp reads this list only to check cookies, and the app keeps none.
             excludes += "okhttp3/internal/publicsuffix/*"
+            // Read only by kotlin-reflect, the coroutines debugger and build tools.
+            excludes += setOf("**/*.kotlin_builtins", "DebugProbesKt.bin", "kotlin-tooling-metadata.json", "META-INF/*.version")
         }
     }
 }
@@ -65,8 +67,6 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.navigation.compose)
-    implementation(libs.androidx.datastore.preferences)
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)
     implementation(libs.kotlinx.serialization.json)
@@ -74,4 +74,5 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.androidx.datastore.preferences)
 }
