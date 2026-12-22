@@ -95,6 +95,7 @@ private fun App() {
         )
     }
 
+    val auto = app.repository.auto.collectAsState().value
     // Pixel-class gesture nav + camera cutout: keep headers/FAB/tab bar inside the safe area.
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
     when (val s = screen) {
@@ -171,7 +172,7 @@ private fun App() {
         is Screen.Thread -> {
             val vm = threadVm(app, s.id)
             val cfg = app.store.config.collectAsState(initial = null).value
-            ThreadScreen(
+            CompositionLocalProvider(LocalAuto provides auto) { ThreadScreen(
                 bundle = vm.bundle.collectAsState().value,
                 messages = vm.messages.collectAsState().value,
                 diffs = vm.diffs.collectAsState().value,
@@ -194,10 +195,11 @@ private fun App() {
                 onLoadModels = vm::loadModels,
                 older = vm.older.collectAsState().value,
                 onLoadOlder = { vm.loadOlder() },
+                onAuto = vm.onAuto.collectAsState().value,
                 desk = vm.desk.collectAsState().value,
                 approval = vm.approval.collectAsState().value,
                 onApprovePlan = { vm.approvePlan() },
-            )
+            ) }
         }
         is Screen.Incognito -> {
             val vm = incognitoVm(app, s.id)
@@ -230,7 +232,7 @@ private fun App() {
         is Screen.Settings -> {
             val vm = settingsVm(app)
             val cfg = vm.config.collectAsState().value
-            SettingsScreen(
+            CompositionLocalProvider(LocalAuto provides auto) { SettingsScreen(
                 baseUrl = cfg.baseUrl, cfId = cfg.cfClientId, cfSecret = cfg.cfClientSecret,
                 notifyNeedsYou = vm.notifyNeedsYou.collectAsState().value,
                 notifyFinished = vm.notifyFinished.collectAsState().value,
@@ -243,7 +245,7 @@ private fun App() {
                 onToggleNeedsYou = vm::setNeedsYou, onToggleFinished = vm::setFinished,
                 onToggleWorking = vm::setWorking, onTogglePlanFirst = vm::setPlanFirst,
                 tabIndex = tabIndex, onNav = nav, onNew = { newTask = true },
-            )
+            ) }
         }
     }
     }
@@ -257,7 +259,7 @@ private fun App() {
             }
         }
         AntonSheet(onDismiss = { newTask = false }, title = "New task") {
-            NewTaskSheet(
+            CompositionLocalProvider(LocalAuto provides auto) { NewTaskSheet(
                 repos = vm.repos.collectAsState().value,
                 branches = vm.branches.collectAsState().value,
                 defaultBranch = vm.defaultBranch.collectAsState().value,
@@ -270,7 +272,7 @@ private fun App() {
                 onPlanFirst = vm::setPlanFirst,
                 onStart = { vm.start() },
                 onDismiss = { newTask = false },
-            )
+            ) }
         }
     }
 }

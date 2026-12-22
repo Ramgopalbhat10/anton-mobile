@@ -119,7 +119,7 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
 
     suspend fun space(id: String) = get<SpaceDto>("/api/mobile/spaces/$id")
 
-    suspend fun models() = get<ModelsResponse>("/api/mobile/models").marked()
+    suspend fun models() = get<ModelsResponse>("/api/models").marked()
 
     suspend fun projects() = get<ProjectsResponse>("/api/projects").projects
 
@@ -184,6 +184,9 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
         get("/api/sessions/$id/changes" + if (branch) "?scope=branch" else "")
 
     /** The full session row, for what the facade trims off (its reasoning level). */
+    /** Whether the task runs on Auto, which the facade's row leaves out. */
+    suspend fun sessionOnAuto(id: String): Boolean = get<JsonObject>("/api/sessions/$id")["auto"] is JsonObject
+
     suspend fun sessionReasoning(id: String): String? =
         get<JsonObject>("/api/sessions/$id")["reasoning"].str()
 

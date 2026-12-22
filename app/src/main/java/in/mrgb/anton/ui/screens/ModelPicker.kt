@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import `in`.mrgb.anton.data.api.AUTO_MODEL
+import `in`.mrgb.anton.data.api.AutoViewDto
 import `in`.mrgb.anton.data.api.ModelDto
 import `in`.mrgb.anton.ui.components.*
 import `in`.mrgb.anton.ui.theme.Anton
@@ -152,7 +154,7 @@ object Catalog {
 
     /** What the composer chip says: the model's name only, like "GPT-6.1 Terra". */
     fun chipLabel(models: List<ModelDto>, id: String): String =
-        find(models, id)?.let { m -> shortName(optionsOf(models, m).base) } ?: prettyId(id)
+        if (id == AUTO_MODEL) "Auto" else find(models, id)?.let { m -> shortName(optionsOf(models, m).base) } ?: prettyId(id)
 }
 
 /**
@@ -168,9 +170,10 @@ fun ModelPickerSheet(
     reasoning: String? = null,
     onPick: (model: String, reasoning: String?) -> Unit,
     onDismiss: () -> Unit,
+    auto: AutoViewDto? = LocalAuto.current,
 ) {
     AntonSheet(onDismiss = onDismiss, title = "Model", subtitle = if (models.isEmpty()) "Loading models…" else null) {
-        ModelPicker(models, selected, reasoning, onPick, Modifier.fillMaxHeight(0.88f))
+        ModelPicker(models, selected, reasoning, onPick, Modifier.fillMaxHeight(0.88f), auto)
     }
 }
 
@@ -182,7 +185,11 @@ fun ModelPicker(
     reasoning: String?,
     onPick: (model: String, reasoning: String?) -> Unit,
     modifier: Modifier = Modifier,
+    auto: AutoViewDto? = null,
 ) {
+    val onAuto = selected == AUTO_MODEL
+    val offersAuto = auto?.ready == true || onAuto
+    var autoPage by remember { mutableStateOf(onAuto) }
     var q by remember { mutableStateOf("") }
     var source by remember { mutableStateOf<String?>(null) }
     var filters by remember { mutableStateOf(emptySet<Catalog.Filter>()) }
@@ -213,18 +220,24 @@ fun ModelPicker(
             }) else null,
         )
         // Where the calls go: every source, each plan you pay for, each gateway.
-        if (sources.size > 1) {
+        if (sources.size > 1 || offersAuto) {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Pill("All", listed.size, on = source == null) { source = null }
+                Pill("All", listed.size, on = source == null && !autoPage) { source = null; autoPage = false }
                 sources.forEach { s ->
-                    Pill(s.name, s.count, on = source == s.name, leading = { SourceMark(s.name, s.plan, 14.dp) }) {
-                        source = if (source == s.name) null else s.name
+                    Pill(s.name, s.count, on = source == s.name && !autoPage, leading = { SourceMark(s.name, s.plan, 14.dp) }) {
+                        source = if (source == s.name && !autoPage) null else s.name
+                        autoPage = false
                     }
                 }
+                if (offersAuto) Pill("Auto", null, on = autoPage, icon = Lucide.Sparkles) { autoPage = true }
             }
+        }
+        if (autoPage) {
+            AutoPage(auto, models, chosen = onAuto, Modifier.weight(1f)) { onPick(AUTO_MODEL, null) }
+            return@Column
         }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 8.dp),
@@ -312,6 +325,10 @@ fun SourceMark(name: String, plan: Boolean, size: androidx.compose.ui.unit.Dp = 
  */
 @Composable
 fun ModelMark(model: ModelDto?, id: String, size: androidx.compose.ui.unit.Dp = 14.dp) {
+    if (id == AUTO_MODEL) {
+        Icon(Lucide.Sparkles, null, tint = Anton.AccentHover, modifier = Modifier.size(size))
+        return
+    }
     val plan = model?.subscription
     if (plan != null && Logos.forSource(plan) != null) SourceMark(plan, plan = true, size = size)
     else Box {

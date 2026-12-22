@@ -170,6 +170,7 @@ fun NewTaskSheet(
                                 reasoning = reasoning,
                                 onPick = { id, level -> if (!locked) { state.model = id; state.reasoning = level }; modelMenu = false },
                                 onDismiss = { modelMenu = false },
+                                auto = LocalAuto.current.takeUnless { incognito },
                             )
                         }
                     }

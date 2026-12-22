@@ -384,6 +384,14 @@ class UiSnapshots {
     }
 
     @Test
+    fun modelPickerAuto() = snap {
+        `in`.mrgb.anton.ui.screens.ModelPicker(
+            models, `in`.mrgb.anton.data.api.AUTO_MODEL, null, { _, _ -> },
+            auto = `in`.mrgb.anton.data.api.AutoViewDto(true, models[0].id, models[1].id, models[1].id),
+        )
+    }
+
+    @Test
     fun approvalCards() = snap {
         val args = kotlinx.serialization.json.JsonObject(mapOf("job_id" to kotlinx.serialization.json.JsonPrimitive("nightly-sync"), "wait" to kotlinx.serialization.json.JsonPrimitive(true)))
         val call = `in`.mrgb.anton.data.api.ToolApprovalDto("tool_1", "composio__databricks__submit_run", "composio:databricks", args, "pending")

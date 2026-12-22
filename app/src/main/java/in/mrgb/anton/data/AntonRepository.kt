@@ -1,5 +1,6 @@
 package `in`.mrgb.anton.data
 
+import `in`.mrgb.anton.data.api.AutoViewDto
 import `in`.mrgb.anton.data.api.AntonApi
 import `in`.mrgb.anton.data.api.AttachedFileDto
 import `in`.mrgb.anton.data.api.Attachments
@@ -169,5 +170,9 @@ class AntonRepository(val api: AntonApi, changeEvents: Flow<EventsStream.Event.C
     suspend fun setModel(id: String, model: String, reasoning: String?) =
         api.updateSession(id, model = model, reasoning = reasoning, setReasoning = true)
 
-    suspend fun models() = api.models()
+    private val _auto = MutableStateFlow<AutoViewDto?>(null)
+    /** Auto's roles, as of the last read of the catalog. */
+    val auto: StateFlow<AutoViewDto?> = _auto.asStateFlow()
+
+    suspend fun models() = api.models().also { _auto.value = it.auto }
 }

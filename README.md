@@ -31,7 +31,7 @@ The app reads through `GET /api/mobile/*` on anton-v2 (branch `devin/mobile-api-
 | `GET /api/mobile/sessions/:id` | Session + waiting + subagent runs + PR + now, one call |
 | `GET /api/mobile/sessions/:id/messages` | Transcript normalized from the flue agent router |
 | `GET /api/mobile/spaces[/:id]` | Projects and their threads |
-| `GET /api/mobile/models` | Model picker data |
+| `GET /api/models` | Model picker data, which models are turned on, and Auto's roles |
 
 Sending stays on `POST /api/agents/coder/:id` (budget checks + priming run there); live updates ride the same `GET /api/events` SSE stream; attachments upload to `POST /api/sessions/:id/attachments`.
 

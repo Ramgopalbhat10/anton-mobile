@@ -81,6 +81,8 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
     val error = MutableStateFlow<String?>(null)
     /** The task's reasoning level, which the facade's session row leaves out. */
     val reasoning = MutableStateFlow<String?>(null)
+    /** The task runs on Auto: its row's model is the writer Auto chose. */
+    val onAuto = MutableStateFlow(false)
     /** Its latest turns, and the earlier ones read as you scroll up. */
     private val window = ConversationWindow("/api/agents/coder/$sessionId")
     val older = window.older
@@ -101,6 +103,7 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
         refreshSkills()
         refreshApprovals()
         viewModelScope.launch { runCatching { repo.api.sessionReasoning(sessionId) }.onSuccess { reasoning.value = it } }
+        viewModelScope.launch { runCatching { repo.api.sessionOnAuto(sessionId) }.onSuccess { onAuto.value = it } }
         // The composer chip names the model from the catalog, so load it up front.
         loadModels()
         viewModelScope.launch {
@@ -243,7 +246,7 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
     fun setModel(model: String, level: String?) = viewModelScope.launch {
         reasoning.value = level
         runCatching { repo.setModel(sessionId, model, level) }
-            .onSuccess { _bundle.value = _bundle.value?.copy(session = it); reasoning.value = it.reasoning ?: level }
+            .onSuccess { onAuto.value = model == AUTO_MODEL; _bundle.value = _bundle.value?.copy(session = it); reasoning.value = it.reasoning ?: level }
             .onFailure { error.value = it.message }
     }
 }
@@ -289,9 +292,9 @@ class IncognitoViewModel(private val repo: AntonRepository, private val id: Stri
 
     fun loadModels() = viewModelScope.launch {
         if (_models.value.isNotEmpty()) return@launch
-        runCatching { repo.api.models() }.onSuccess { r ->
+        runCatching { repo.models() }.onSuccess { r ->
             _models.value = r.models
-            if (model.value == null) model.value = r.default
+            if (model.value == null) model.value = r.default.takeUnless { it == AUTO_MODEL } ?: r.auto?.everyday
         }
     }
 
@@ -372,7 +375,7 @@ class ProjectsViewModel(private val repo: AntonRepository) : ViewModel() {
 
     fun loadModels() = viewModelScope.launch {
         if (models.value.isNotEmpty()) return@launch
-        runCatching { repo.api.models() }.onSuccess { models.value = it.models }
+        runCatching { repo.models() }.onSuccess { models.value = it.models }
     }
 
     fun setCoordinatorModel(spaceId: String, model: String, reasoning: String?) = viewModelScope.launch {
@@ -547,7 +550,7 @@ class NewTaskViewModel(private val repo: AntonRepository, private val store: Set
                 defaultBranch.value = list.firstOrNull()?.defaultBranch
                 repos.value.firstOrNull()?.first?.let { pickRepo(it) }
             }
-            runCatching { repo.api.models() }.onSuccess { r ->
+            runCatching { repo.models() }.onSuccess { r ->
                 models.value = r.models
                 store.defaultModel.collect { startModel.value = r.startsOn(it) }
             }
@@ -566,7 +569,7 @@ class NewTaskViewModel(private val repo: AntonRepository, private val store: Set
     fun start() = viewModelScope.launch {
         if (creation.incognito) {
             creation.startIncognito { id, text, outgoing ->
-                repo.sendIncognito(id, text, outgoing, creation.model, creation.reasoning)
+                repo.sendIncognito(id, text, outgoing, creation.model.takeUnless { it == AUTO_MODEL } ?: repo.auto.value?.everyday, creation.reasoning)
             }
         } else {
             creation.start(planFirst.value, repo.api::createSession) { id, text, outgoing ->

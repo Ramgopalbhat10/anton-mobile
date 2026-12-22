@@ -18,4 +18,10 @@ class ModelsResponseTest {
         assertEquals("a/on[1m]", r.startsOn("a/gone"))
         assertEquals("a/on", r.copy(default = null).startsOn(null))
     }
+
+    @Test fun `Auto starts a task only once its writers are set`() {
+        val r = ModelsResponse(all, default = AUTO_MODEL)
+        assertEquals("a/off", r.startsOn(null))
+        assertEquals(AUTO_MODEL, r.copy(auto = AutoViewDto(ready = true)).startsOn(null))
+    }
 }

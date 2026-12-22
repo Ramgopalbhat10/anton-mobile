@@ -252,6 +252,13 @@ data class PriceDto(val input: Double = 0.0, val output: Double = 0.0)
 @Serializable
 data class ModelVariantDto(val of: String = "", val context: String? = null, val fast: Boolean = false)
 
+/** What a picker or a default sends to mean Auto; a task never runs on it (anton-v2 src/core/auto-models.ts). */
+const val AUTO_MODEL = "anton/auto"
+
+/** The model behind each of Auto's roles, and whether both writers are set. */
+@Serializable
+data class AutoViewDto(val ready: Boolean = false, val everyday: String? = null, val strong: String? = null, val advisor: String? = null)
+
 @Serializable
 data class ModelsResponse(
     val models: List<ModelDto> = emptyList(),
@@ -259,6 +266,7 @@ data class ModelsResponse(
     val pinned: List<String> = emptyList(),
     /** Base model ids the pickers offer; null from a server that does not say. */
     val enabled: List<String>? = null,
+    val auto: AutoViewDto? = null,
 ) {
     fun marked(): ModelsResponse {
         val on = enabled?.toSet() ?: return this
@@ -267,7 +275,7 @@ data class ModelsResponse(
 
     /** What a new task starts on: your choice in the app, else the server's default, else the first model offered. */
     fun startsOn(chosen: String?): String? =
-        listOfNotNull(chosen, default).firstOrNull { id -> models.any { it.id == id } }
+        listOfNotNull(chosen, default).firstOrNull { id -> if (id == AUTO_MODEL) auto?.ready == true else models.any { it.id == id } }
             ?: models.firstOrNull { it.offered && it.variant == null }?.id
 }
 

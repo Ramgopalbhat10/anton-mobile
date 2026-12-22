@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import `in`.mrgb.anton.data.api.AUTO_MODEL
 import `in`.mrgb.anton.data.api.Attachments
 import `in`.mrgb.anton.data.api.FileDiff
 import `in`.mrgb.anton.data.api.JoinDto
@@ -76,6 +77,7 @@ fun ThreadScreen(
     approval: `in`.mrgb.anton.vm.ThreadViewModel.Approval? = null,
     onApprovePlan: () -> Unit = {},
     desk: ApprovalDesk = ApprovalDesk(),
+    onAuto: Boolean = false,
 ) {
     val s = bundle?.session
     var menu by remember { mutableStateOf(false) }
@@ -175,7 +177,8 @@ fun ThreadScreen(
                     draft = draft,
                     onSend = onSend,
                     onStop = onAbort,
-                    model = s?.model ?: "",
+                    model = if (onAuto) AUTO_MODEL else s?.model ?: "",
+                    writer = s?.model.takeIf { onAuto },
                     reasoning = reasoning,
                     models = models,
                     onModel = onModel,
@@ -469,6 +472,7 @@ internal fun Composer(
     onModel: (String, String?) -> Unit, onLoadModels: () -> Unit,
     draft: MessageDraft,
     idlePlaceholder: String = "Reply to Anton",
+    writer: String? = null,
 ) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.contentWidth().padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 12.dp)) {
@@ -476,11 +480,11 @@ internal fun Composer(
         AntonComposer(
             placeholder = if (working) "Add to what the agent is doing" else idlePlaceholder,
             working = working, sending = sending,
-            model = if (model.isBlank()) "" else Catalog.chipLabel(models, model),
+            model = if (model.isBlank()) "" else Catalog.chipLabel(models, model) + writer?.let { " · ${Catalog.chipLabel(models, it)}" }.orEmpty(),
             modelIcon = if (model.isBlank()) null else ({ ModelMark(Catalog.find(models, model), model, 13.dp) }),
             modelFacts = if (model.isBlank()) null else ({ ModelFacts(models, model, reasoning) }),
             onSend = onSend, onStop = onStop, draft = draft,
-            seesImages = Catalog.find(models, model)?.vision != false,
+            seesImages = Catalog.find(models, writer ?: model)?.vision != false,
             onOpenModel = onLoadModels,
             modelPicker = { dismiss ->
                 ModelPickerSheet(models = models, selected = model, reasoning = reasoning, onPick = { id, level -> dismiss(); onModel(id, level) }, onDismiss = dismiss)

@@ -42,7 +42,7 @@ class CoordinatorLiveTest {
                         path == "/api/mobile/spaces" -> "{\"spaces\":[]}"
                         path.startsWith("/api/mobile/spaces/") -> "{\"id\":\"${path.substringAfterLast('/')}\",\"name\":\"Project\"}"
                         path == "/api/mobile/sessions" -> "{\"sessions\":$sessions}"
-                        path == "/api/mobile/models" -> "{\"models\":[]}"
+                        path == "/api/models" -> "{\"models\":[]}"
                         path.startsWith("/api/agents/coordinator/") -> if (request.method == "POST") "{}" else "{\"messages\":$transcript}"
                         else -> "{}"
                     }
