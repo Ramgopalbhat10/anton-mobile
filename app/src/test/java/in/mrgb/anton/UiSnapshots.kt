@@ -401,6 +401,42 @@ class UiSnapshots {
         }
     }
 
+    private fun notice(id: String, kind: String, category: String, title: String, body: String, hoursAgo: Long, read: Boolean = false) =
+        `in`.mrgb.anton.data.api.NoticeDto(id, kind, category, "s-$id", null, title, body, java.time.Instant.now().minusSeconds(hoursAgo * 3600).toString(), read)
+
+    @Test
+    fun inboxScreen() = snap {
+        `in`.mrgb.anton.ui.screens.InboxScreen(
+            inbox = `in`.mrgb.anton.data.api.InboxDto(listOf(
+                notice("1", "question", "needs-you", "Add a light theme", "Should it follow the system setting?", 0),
+                notice("2", "plan", "needs-you", "Move billing to the new API", "Plan ready. Approve it or ask for changes.", 0),
+                notice("3", "merged", "done", "Fix the flaky upload test", "Pull request #212 merged.", 200, read = true),
+                notice("4", "checks-failed", "failures", "Bump the SDK", "2 checks failed on #214.", 220),
+            )),
+            loaded = true, error = null, placeOf = { "anton-v2" }, onRefresh = {}, onOpen = {}, onReadAll = {}, tabIndex = 2, onNav = {},
+        )
+    }
+
+    @Test
+    fun inboxQuestion() = snap {
+        `in`.mrgb.anton.ui.screens.InboxAnswerBody(
+            `in`.mrgb.anton.vm.InboxAnswer(
+                notice("1", "question", "needs-you", "Add a light theme", "", 0),
+                task = tasks[2].copy(asking = "Should it follow the system setting?"),
+                ask = PartDto(type = "ask", question = "Should it follow the system setting?", options = listOf(`in`.mrgb.anton.data.api.AskOptionDto("Follow the system", "Changes with the phone"), `in`.mrgb.anton.data.api.AskOptionDto("A switch in Settings"))),
+                loaded = true,
+            ), {}, {}, {},
+        )
+    }
+
+    @Test
+    fun inboxPlan() = snap {
+        `in`.mrgb.anton.ui.screens.InboxAnswerBody(
+            `in`.mrgb.anton.vm.InboxAnswer(notice("2", "plan", "needs-you", "Add a light theme", "", 0), task = tasks[2].copy(planMode = true, plan = "1. Add a `theme` field\n2. Read it before the first paint"), loaded = true),
+            {}, {}, {},
+        )
+    }
+
     @Test
     fun approvalCards() = snap {
         val args = kotlinx.serialization.json.JsonObject(mapOf("job_id" to kotlinx.serialization.json.JsonPrimitive("nightly-sync"), "wait" to kotlinx.serialization.json.JsonPrimitive(true)))
