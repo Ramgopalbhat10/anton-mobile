@@ -52,7 +52,7 @@ class TasksViewModel(private val repo: AntonRepository) : ViewModel() {
     }
 
     fun refreshSkills() = viewModelScope.launch {
-        runCatching { repo.skillInsights() }.onSuccess { r -> _topSkills.value = r.skills.filter { it.credit > 0 }.take(5) }
+        runCatching { repo.skillInsights() }.onSuccess { r -> _topSkills.value = r.skills.filter { it.mergedPrs > 0 }.take(5) }
     }
 
     fun setTab(t: TasksTab) { _tab.value = t }
