@@ -41,6 +41,7 @@ internal class TaskAttachmentServer : AutoCloseable {
                 requests += request
                 val url = request.requestUrl!!
                 return when {
+                    url.encodedPath.startsWith("/api/push") -> response("""{"publicKey":"k","finished":false}""")
                     url.encodedPath.startsWith("/api/notifications") ->
                         if (url.encodedPath.endsWith("/answer") && answerStatus != 200) MockResponse().setResponseCode(answerStatus)
                         else response("""{"notifications":[],"unread":{"needs-you":0}}""")
