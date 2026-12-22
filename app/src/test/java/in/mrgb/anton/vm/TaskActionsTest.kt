@@ -2,9 +2,10 @@ package `in`.mrgb.anton.vm
 
 import androidx.lifecycle.viewModelScope
 import `in`.mrgb.anton.data.TaskAttachmentServer
+import kotlinx.coroutines.job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -21,7 +22,7 @@ class TaskActionsTest {
         try {
             TaskAttachmentServer().use { server ->
                 val vm = TaskActionsViewModel(server.repo)
-                try { test(server, vm) } finally { vm.viewModelScope.cancel() }
+                try { test(server, vm) } finally { vm.viewModelScope.coroutineContext.job.cancelAndJoin() }
             }
         } finally { Dispatchers.resetMain() }
     }

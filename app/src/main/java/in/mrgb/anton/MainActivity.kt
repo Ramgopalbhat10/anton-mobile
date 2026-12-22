@@ -38,6 +38,7 @@ import `in`.mrgb.anton.ui.components.TaskMenuSheet
 import `in`.mrgb.anton.ui.components.EmptyState
 import `in`.mrgb.anton.ui.components.SectionLabel
 import `in`.mrgb.anton.ui.components.contentWidth
+import `in`.mrgb.anton.data.api.quote
 import `in`.mrgb.anton.push.rememberPushSetup
 import `in`.mrgb.anton.ui.screens.*
 import `in`.mrgb.anton.ui.theme.Anton
@@ -46,15 +47,21 @@ import `in`.mrgb.anton.vm.*
 
 /** Flat in-app navigation — this app is a list and a thread, not a stack. */
 private sealed class Screen {
+    data object Home : Screen()
     data object Tasks : Screen()
     data object Projects : Screen()
     data object Inbox : Screen()
     data object Settings : Screen()
     data class Thread(val id: String, val review: Boolean = false) : Screen()
+    /** A task's pull request: [url], or the one its work is on; [bugs] opens on what reviews found. */
+    data class Pull(val id: String, val url: String? = null, val bugs: Boolean = false) : Screen()
     data class Incognito(val id: String) : Screen()
     data class Project(val id: String) : Screen()
     data class Coordinator(val id: String, val name: String) : Screen()
 }
+
+/** Words another screen hands a task: sent, or left in its composer, once its thread opens. */
+private class Handover(val text: String? = null, val send: Boolean = false)
 
 class MainActivity : ComponentActivity() {
     /** The task a tapped notice or an anton://task/<id> link asks for, until the app has opened it. */
@@ -90,7 +97,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App(asked: String?, onOpened: () -> Unit) {
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as AntonApp
-    val back = remember { mutableStateListOf<Screen>(Screen.Tasks) }
+    val back = remember { mutableStateListOf<Screen>(Screen.Home) }
+    val handovers = remember { mutableStateMapOf<String, Handover>() }
     var newTask by rememberSaveable { mutableStateOf(false) }
     val screen = back.last()
     val push: (Screen) -> Unit = { back.add(it) }
@@ -100,23 +108,20 @@ private fun App(asked: String?, onOpened: () -> Unit) {
     BackHandler(enabled = back.size > 1) { back.removeAt(back.lastIndex) }
 
     val tabIndex = when (screen) {
-        is Screen.Tasks -> 0
-        is Screen.Projects, is Screen.Project, is Screen.Coordinator -> 1
+        is Screen.Tasks -> 1
         is Screen.Inbox -> 2
-        is Screen.Settings -> 3
-        is Screen.Thread, is Screen.Incognito -> 0
+        is Screen.Projects, is Screen.Project, is Screen.Coordinator -> 3
+        else -> 0
     }
     val nav: (Int) -> Unit = {
-        // Tab taps reset the stack to that tab's root.
+        // Tab taps reset the stack to that tab's root, over Home: back from any tab goes there.
         back.clear()
-        back.add(
-            when (it) {
-                0 -> Screen.Tasks
-                1 -> Screen.Projects
-                2 -> Screen.Inbox
-                else -> Screen.Settings
-            }
-        )
+        back.add(Screen.Home)
+        when (it) {
+            1 -> back.add(Screen.Tasks)
+            2 -> back.add(Screen.Inbox)
+            3 -> back.add(Screen.Projects)
+        }
     }
 
     val taskActions = viewModel<TaskActionsViewModel>(factory = factory { TaskActionsViewModel(app.repository) })
@@ -130,6 +135,32 @@ private fun App(asked: String?, onOpened: () -> Unit) {
     CompositionLocalProvider(LocalTaskMenu provides { taskActions.loadSpaces(); menuTask = it }, LocalInboxUnread provides unread) {
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
     when (val s = screen) {
+        is Screen.Home -> {
+            val tasks = tasksVm(app)
+            val vm = viewModel<HomeViewModel>(factory = factory { HomeViewModel(app.repository) })
+            val plans = vm.plans.collectAsState().value
+            val rows = tasks.sessions.collectAsState().value
+            LaunchedEffect(rows) { vm.readPlans(rows) }
+            LaunchedEffect(Unit) { taskActions.loadSpaces() }
+            val spaces = taskActions.spaces.collectAsState().value
+            HomeScreen(
+                sessions = rows.filter { it.id !in hidden }.map { if (it.planMode) it.copy(plan = plans[it.id]) else it },
+                loaded = tasks.loaded.collectAsState().value, error = tasks.error.collectAsState().value,
+                placeOf = { t -> t.spaceId?.let { id -> spaces.firstOrNull { it.id == id }?.name } ?: t.repo.substringAfterLast('/').ifBlank { "Chat" } },
+                period = vm.period.collectAsState().value, events = vm.events.collectAsState().value,
+                topSkills = tasks.topSkills.collectAsState().value,
+                actions = HomeActions(
+                    open = { push(Screen.Thread(it.id)) },
+                    answer = { t, text -> handovers[t.id] = Handover(text, send = true); push(Screen.Thread(t.id)) },
+                    approve = { t -> handovers[t.id] = Handover(); push(Screen.Thread(t.id)) },
+                    checks = { t -> push(Screen.Pull(t.id, t.prUrl)) },
+                    openId = { push(Screen.Thread(it)) },
+                    allRunning = { tasks.setTab(TasksTab.Running); nav(1) },
+                ),
+                onPeriod = vm::show, onRefresh = { tasks.refresh(); vm.refresh() },
+                onSettings = { push(Screen.Settings) }, onNew = { newTask = true }, onNav = nav,
+            )
+        }
         is Screen.Tasks -> {
             val vm = tasksVm(app)
             TasksScreen(
@@ -143,7 +174,6 @@ private fun App(asked: String?, onOpened: () -> Unit) {
                 onRefresh = vm::refresh,
                 error = vm.error.collectAsState().value,
                 tabIndex = tabIndex, onNav = nav,
-                topSkills = vm.topSkills.collectAsState().value,
             )
         }
         is Screen.Projects -> {
@@ -203,6 +233,15 @@ private fun App(asked: String?, onOpened: () -> Unit) {
         is Screen.Thread -> {
             val vm = threadVm(app, s.id)
             LaunchedEffect(s.id, unread) { inboxVm.markTaskRead(s.id) }
+            LaunchedEffect(s.id, handovers[s.id]) {
+                handovers.remove(s.id)?.let { h ->
+                    if (h.text == null) vm.approvePlan()
+                    else if (h.send && vm.draft.text.isNotBlank()) vm.answer(h.text)
+                    // In the composer first, so a failed send leaves it there.
+                    else { vm.draft.edit(if (vm.draft.text.isBlank()) h.text else "${vm.draft.text.trimEnd()}\n\n${h.text}"); if (h.send) vm.send(h.text) }
+                }
+            }
+            val reviewVm = reviewVm(app, s.id)
             val cfg = app.store.config.collectAsState(initial = null).value
             CompositionLocalProvider(LocalAuto provides auto) { ThreadScreen(
                 bundle = vm.bundle.collectAsState().value,
@@ -231,7 +270,27 @@ private fun App(asked: String?, onOpened: () -> Unit) {
                 desk = vm.desk.collectAsState().value,
                 approval = vm.approval.collectAsState().value,
                 onApprovePlan = { vm.approvePlan() },
+                review = reviewVm.state.collectAsState().value,
+                findingActions = FindingActions(reviewVm::fix, reviewVm::setStatus) { f -> handovers[s.id] = Handover(f.quote()) },
+                onOpenPull = { url, bugs -> push(Screen.Pull(s.id, url, bugs)) },
+                onSendQueue = reviewVm::sendQueueNow, onClearQueue = reviewVm::clearQueue,
             ) }
+        }
+        is Screen.Pull -> {
+            val vm = reviewVm(app, s.id)
+            DisposableEffect(s) { vm.openPull(s.url, s.bugs); onDispose { vm.closePull() } }
+            PullScreen(
+                vm.state.collectAsState().value,
+                onBack = { back.removeAt(back.lastIndex) },
+                onSelect = vm::select, onRefresh = { vm.refresh(); vm.openPull(vm.state.value.item?.url) },
+                onLoadDiff = { vm.loadDiff() }, onMerge = vm::merge, onFixAll = vm::fixAll,
+                actions = FindingActions(vm::fix, vm::setStatus) { f ->
+                    handovers[s.id] = Handover(f.quote())
+                    back.removeAt(back.lastIndex)
+                    if ((back.last() as? Screen.Thread)?.id != s.id) back.add(Screen.Thread(s.id))
+                },
+                initialTab = if (s.bugs) PullTab.Bugs else PullTab.Overview,
+            )
         }
         is Screen.Incognito -> {
             val vm = incognitoVm(app, s.id)
@@ -291,7 +350,7 @@ private fun App(asked: String?, onOpened: () -> Unit) {
                 onPush = { on -> if (on) turnOn() else vm.turnPushOff() },
                 onPushFinished = { vm.setPushFinished(it) }, onPushTest = { vm.testPush() },
                 onTogglePlanFirst = vm::setPlanFirst,
-                tabIndex = tabIndex, onNav = nav, onNew = { newTask = true },
+                onBack = { back.removeAt(back.lastIndex) },
             ) }
         }
     }
@@ -356,6 +415,7 @@ private fun App(asked: String?, onOpened: () -> Unit) {
 @Composable private fun tasksVm(app: AntonApp) = viewModel<TasksViewModel>(factory = factory { TasksViewModel(app.repository) })
 @Composable private fun projectsVm(app: AntonApp) = viewModel<ProjectsViewModel>(factory = factory { ProjectsViewModel(app.repository) })
 @Composable private fun threadVm(app: AntonApp, id: String) = viewModel<ThreadViewModel>(key = "thread-$id", factory = factory { ThreadViewModel(app.repository, id) })
+@Composable private fun reviewVm(app: AntonApp, id: String) = viewModel<ReviewViewModel>(key = "review-$id", factory = factory { ReviewViewModel(app.repository, id) })
 @Composable private fun incognitoVm(app: AntonApp, id: String) = viewModel<IncognitoViewModel>(key = "incognito-$id", factory = factory { IncognitoViewModel(app.repository, id) })
 @Composable private fun settingsVm(app: AntonApp) = viewModel<SettingsViewModel>(factory = factory { SettingsViewModel(app.store, app.repository, app.push) })
 @Composable private fun newTaskVm(app: AntonApp) = viewModel<NewTaskViewModel>(factory = factory { NewTaskViewModel(app.repository, app.store) })

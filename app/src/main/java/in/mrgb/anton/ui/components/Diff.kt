@@ -55,35 +55,10 @@ private val DelBg = Color(0x1FE5544F)
 
 /** "+12 −4" in Anton's green/red mono. */
 @Composable
-private fun DiffNums(added: Int, removed: Int, fontSize: androidx.compose.ui.unit.TextUnit = 12.sp) {
+internal fun DiffNums(added: Int, removed: Int, fontSize: androidx.compose.ui.unit.TextUnit = 12.sp) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("+$added", style = Type.Num.copy(fontSize = fontSize), color = Anton.Success)
         Text("−$removed", style = Type.Num.copy(fontSize = fontSize), color = Anton.Danger)
-    }
-}
-
-/**
- * The reply footer card: a tile, "N files changed" on the left and the
- * +/− totals on the right — opens the Changes view on tap.
- */
-@Composable
-fun DiffCard(files: List<FileDiff>, onOpen: () -> Unit) {
-    AntonCard(Modifier.fillMaxWidth().clickable(onClick = onOpen)) {
-        Row(
-            Modifier.padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                Modifier.size(24.dp).clip(RoundedCornerShape(Radius.Control)).background(Anton.AccentBg).border(1.dp, Anton.AccentBorder, RoundedCornerShape(Radius.Control)),
-                contentAlignment = Alignment.Center,
-            ) { Text("±", style = Type.Num.copy(fontSize = 13.sp), color = Anton.AccentHover) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("${files.size} file${if (files.size == 1) "" else "s"} changed", style = Type.BodyMedium, color = Anton.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("in your workspace", style = Type.Meta, color = Anton.TextTertiary, maxLines = 1)
-            }
-            DiffNums(files.sumOf { it.added }, files.sumOf { it.removed })
-        }
     }
 }
 
@@ -122,7 +97,7 @@ fun ChangesPanel(files: List<FileDiff>, onDismiss: () -> Unit, modifier: Modifie
 
 /** One file: a chevron + path row that expands into its diff lines. */
 @Composable
-private fun DiffFileSection(file: FileDiff, expanded: Boolean, onToggle: () -> Unit) {
+internal fun DiffFileSection(file: FileDiff, expanded: Boolean, onToggle: () -> Unit) {
     Column(Modifier.fillMaxWidth().hairlineTop(Anton.WellBorder)) {
         Row(
             Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 14.dp, end = 16.dp, top = 11.dp, bottom = 11.dp),

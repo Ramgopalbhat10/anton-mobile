@@ -32,6 +32,9 @@ internal class TaskAttachmentServer : AutoCloseable {
     var decisionStatus = 200
     var answerStatus = 200
     var sessionBundle = """{"session":{"id":"chat-task"}}"""
+    /** Answers by exact path, before the ones built in; the last added wins. */
+    val routes = java.util.concurrent.CopyOnWriteArrayList<Pair<String, (RecordedRequest) -> MockResponse>>()
+    fun route(path: String, answer: (RecordedRequest) -> MockResponse) { routes.add(0, path to answer) }
     val api: AntonApi
     val repo: AntonRepository
 
@@ -41,6 +44,7 @@ internal class TaskAttachmentServer : AutoCloseable {
                 requests += request
                 val url = request.requestUrl!!
                 return when {
+                    routes.any { (path, _) -> url.encodedPath == path } -> routes.first { (path, _) -> url.encodedPath == path }.second(request)
                     url.encodedPath.startsWith("/api/push") -> response("""{"publicKey":"k","finished":false}""")
                     url.encodedPath.startsWith("/api/notifications") ->
                         if (url.encodedPath.endsWith("/answer") && answerStatus != 200) MockResponse().setResponseCode(answerStatus)

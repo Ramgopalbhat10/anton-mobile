@@ -4,9 +4,10 @@ import androidx.lifecycle.viewModelScope
 import `in`.mrgb.anton.data.TaskAttachmentServer
 import `in`.mrgb.anton.data.api.NoticeDto
 import `in`.mrgb.anton.data.api.inboxDays
+import kotlinx.coroutines.job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -25,7 +26,7 @@ class InboxTest {
         try {
             TaskAttachmentServer().use { server ->
                 val vm = InboxViewModel(server.repo)
-                try { withTimeout(20_000) { test(server, vm) } } finally { vm.viewModelScope.cancel() }
+                try { withTimeout(20_000) { test(server, vm) } } finally { vm.viewModelScope.coroutineContext.job.cancelAndJoin() }
             }
         } finally { Dispatchers.resetMain() }
     }

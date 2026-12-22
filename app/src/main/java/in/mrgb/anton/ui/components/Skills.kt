@@ -24,7 +24,10 @@ fun TopSkillsCard(rows: List<SkillRowDto>, modifier: Modifier = Modifier) {
     if (rows.isEmpty()) return
     val top = rows.maxOf { it.mergedPrs }.coerceAtLeast(1)
     Column(modifier) {
-        SectionLabel("Skills that shipped · 30 days", modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 6.dp))
+        Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Skills that shipped", style = Type.H3, color = Anton.TextPrimary, modifier = Modifier.alignByBaseline())
+            Text("30 days", style = Type.Small, color = Anton.TextTertiary, modifier = Modifier.alignByBaseline())
+        }
         AntonCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 rows.forEach { row ->

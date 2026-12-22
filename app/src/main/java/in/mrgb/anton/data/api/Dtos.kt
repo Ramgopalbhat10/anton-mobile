@@ -36,6 +36,8 @@ data class SessionDto(
     val createdAt: String = "",
     val pinnedAt: String? = null,
     val resolvedAt: String? = null,
+    /** Set when the task reviews someone else's pull request. */
+    val review: JsonObject? = null,
 ) {
     val planReady: Boolean get() = planMode && !working && !plan.isNullOrBlank()
 }
@@ -48,6 +50,7 @@ data class PullRequestDto(
     val state: String = "",
     val checks: String? = null,
     val approved: Boolean? = null,
+    val conflicts: Boolean = false,
     val runs: List<CheckRunDto> = emptyList(),
 )
 

@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import `in`.mrgb.anton.data.api.SessionDto
-import `in`.mrgb.anton.data.api.SkillRowDto
 import `in`.mrgb.anton.ui.components.*
 import `in`.mrgb.anton.ui.theme.Anton
 import `in`.mrgb.anton.ui.theme.Lucide
@@ -116,9 +115,8 @@ fun TasksScreen(
     onNew: () -> Unit,
     onRefresh: () -> Unit = {},
     error: String? = null,
-    tabIndex: Int = 0,
+    tabIndex: Int = 1,
     onNav: (Int) -> Unit = {},
-    topSkills: List<SkillRowDto> = emptyList(),
 ) {
     var searching by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
@@ -161,9 +159,6 @@ fun TasksScreen(
             }
             AntonRefreshBox(onRefresh, Modifier.weight(1f)) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 104.dp)) {
-                    if (tab == TasksTab.All && query.isBlank() && topSkills.isNotEmpty()) {
-                        item(key = "top-skills") { TopSkillsCard(topSkills, Modifier.padding(horizontal = Space.Gutter).padding(top = 12.dp, bottom = 4.dp)) }
-                    }
                     val pinned = shown.filter { it.pinnedAt != null }
                     if (pinned.isNotEmpty()) {
                         item(key = "h-pinned") { SectionLabel("Pinned", pinned.size) }
@@ -269,8 +264,8 @@ private fun Fact(icon: ImageVector?, text: String, mono: Boolean = false, modifi
  */
 @Composable
 fun BottomBar(selected: Int, onNav: (Int) -> Unit, onNew: () -> Unit = {}) {
-    val left = listOf(Triple("Tasks", Lucide.ListTodo, 0), Triple("Projects", Lucide.Folder, 1))
-    val right = listOf(Triple("Inbox", Lucide.Inbox, 2), Triple("Settings", Lucide.Settings, 3))
+    val left = listOf(Triple("Home", Lucide.House, 0), Triple("Tasks", Lucide.ListTodo, 1))
+    val right = listOf(Triple("Inbox", Lucide.Inbox, 2), Triple("Projects", Lucide.Folder, 3))
     Row(
         Modifier.fillMaxWidth().background(Anton.Panel).hairlineTop().padding(start = 6.dp, top = 4.dp, end = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

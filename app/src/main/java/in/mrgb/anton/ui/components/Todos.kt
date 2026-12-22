@@ -2,7 +2,6 @@ package `in`.mrgb.anton.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -27,107 +25,29 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import `in`.mrgb.anton.data.api.TodoDto
 import `in`.mrgb.anton.ui.theme.Anton
 import `in`.mrgb.anton.ui.theme.Lucide
 import `in`.mrgb.anton.ui.theme.Radius
 import `in`.mrgb.anton.ui.theme.Type
 
-/* ── The agent's todo list — src/web/components/composer/todo-pill.tsx ── */
+/* ── The agent's todo list — src/web/components/composer/todo-list.tsx ── */
 
-/**
- * The pill above the composer: progress ring, "3/9 Done". Tapping it opens the list above it; tapping outside, or
- * the back button, closes it. Nothing shows until the agent writes a list. [working] spins the step in hand.
- */
+/** Each step on a rail, opened on the step in hand. [working] spins that step. */
 @Composable
-fun TodoPill(todos: List<TodoDto>, working: Boolean, modifier: Modifier = Modifier) {
-    if (todos.isEmpty()) return
-    var open by remember { mutableStateOf(false) }
-    val done = todos.count { it.status == "completed" }
-    val current = todos.firstOrNull { it.status == "in_progress" }
-    val shape = RoundedCornerShape(Radius.Control)
-    Box(modifier) {
-        Row(
-            Modifier.height(28.dp).clip(shape)
-                .background(if (open) Anton.Raised else Anton.Surface)
-                .border(1.dp, Anton.BorderDefault, shape)
-                .clickable(role = Role.Button) { open = !open }
-                .semantics { contentDescription = "Todos: $done of ${todos.size} done" + (current?.let { ". Now: ${it.content}" } ?: "") }
-                .padding(start = 7.dp, end = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            TodoProgress(done, todos.size)
-            val color = if (open) Anton.TextPrimary else Anton.TextSecondary
-            Text("$done/${todos.size}", style = Type.Num.copy(fontWeight = FontWeight.Medium), color = color)
-            Text("Done", style = Type.SmallMedium, color = color)
-        }
-        if (open) {
-            val density = LocalDensity.current
-            val provider = remember(density) { with(density) { AbovePosition(gap = 6.dp.roundToPx(), margin = 12.dp.roundToPx()) } }
-            Popup(popupPositionProvider = provider, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
-                TodoPanel(todos, working)
-            }
-        }
+fun TodoList(todos: List<TodoDto>, working: Boolean, modifier: Modifier = Modifier) {
+    val currentAt = todos.indexOfFirst { it.status == "in_progress" }
+    // Opens on the step in hand, with the one before it in sight, however long the list.
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = (currentAt - 1).coerceAtLeast(0))
+    LaunchedEffect(currentAt) {
+        if (currentAt >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == currentAt }) list.scrollToItem((currentAt - 1).coerceAtLeast(0))
     }
-}
-
-/** Centred over the anchor and above it, kept [margin] inside the window. */
-private class AbovePosition(private val gap: Int, private val margin: Int) : PopupPositionProvider {
-    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-        val x = anchorBounds.center.x - popupContentSize.width / 2
-        val y = anchorBounds.top - gap - popupContentSize.height
-        return IntOffset(
-            x.coerceIn(margin, (windowSize.width - margin - popupContentSize.width).coerceAtLeast(margin)),
-            y.coerceAtLeast(margin),
-        )
-    }
-}
-
-/** The open list: "Todos" with its count, then each step on a rail, opened on the step in hand. */
-@Composable
-fun TodoPanel(todos: List<TodoDto>, working: Boolean, modifier: Modifier = Modifier) {
-    val done = todos.count { it.status == "completed" }
-    val shape = RoundedCornerShape(Radius.Card)
-    val screen = LocalConfiguration.current
-    val maxHeight = minOf(420, (screen.screenHeightDp * 0.6f).toInt()).dp
-    val width = minOf(420, screen.screenWidthDp - 24).dp
-    Column(
-        modifier.width(width).heightIn(max = maxHeight)
-            .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
-            .clip(shape)
-            .background(Anton.Popover)
-            .border(1.dp, Anton.PopoverRing, shape),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Todos", style = Type.BodyMedium, color = Anton.TextPrimary, modifier = Modifier.weight(1f))
-            Text("$done of ${todos.size} done", style = Type.Num.copy(fontSize = 11.sp), color = Anton.TextTertiary)
-        }
-        val currentAt = todos.indexOfFirst { it.status == "in_progress" }
-        // Opens on the step in hand, with the one before it in sight, however long the list.
-        val list = rememberLazyListState(initialFirstVisibleItemIndex = (currentAt - 1).coerceAtLeast(0))
-        LaunchedEffect(currentAt) {
-            if (currentAt >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == currentAt }) list.scrollToItem((currentAt - 1).coerceAtLeast(0))
-        }
-        LazyColumn(state = list, contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp)) {
-            itemsIndexed(todos) { index, todo -> TodoItem(todo, working, last = index == todos.lastIndex) }
-        }
+    LazyColumn(modifier, state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 20.dp)) {
+        itemsIndexed(todos) { index, todo -> TodoItem(todo, working, last = index == todos.lastIndex) }
     }
 }
 
@@ -215,9 +135,9 @@ private fun TodoDone() {
     }
 }
 
-/** The pill's ring: the accent arc is the share done; every step done turns it into the green check. */
+/** The dock's ring: the accent arc is the share done; every step done turns it into the green check. */
 @Composable
-private fun TodoProgress(done: Int, total: Int) {
+fun TodoProgress(done: Int, total: Int) {
     if (total > 0 && done == total) return TodoDone()
     Canvas(Modifier.size(14.dp)) {
         val stroke = 2.dp.toPx()

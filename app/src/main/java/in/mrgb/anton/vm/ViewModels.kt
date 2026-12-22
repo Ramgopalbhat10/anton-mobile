@@ -27,6 +27,7 @@ class TasksViewModel(private val repo: AntonRepository) : ViewModel() {
     private val _query = MutableStateFlow("")
     val query = _query.asStateFlow()
     val error = MutableStateFlow<String?>(null)
+    val loaded = MutableStateFlow(false)
     /** The skills that wrote the most of what merged in 30 days, as Home on the web shows them. */
     private val _topSkills = MutableStateFlow<List<SkillRowDto>>(emptyList())
     val topSkills = _topSkills.asStateFlow()
@@ -47,7 +48,7 @@ class TasksViewModel(private val repo: AntonRepository) : ViewModel() {
 
     fun refresh() = viewModelScope.launch {
         runCatching { repo.sessions() }
-            .onSuccess { _sessions.value = it; error.value = null }
+            .onSuccess { _sessions.value = it; loaded.value = true; error.value = null }
             .onFailure { error.value = it.message }
     }
 

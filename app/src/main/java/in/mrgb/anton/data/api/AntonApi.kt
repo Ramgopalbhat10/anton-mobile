@@ -226,6 +226,34 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
     /** The agent's todo list for the task — the list the web's composer pill shows. */
     suspend fun sessionTodos(id: String): List<TodoDto> = get<TodosResponse>("/api/sessions/$id/todos").list?.todos.orEmpty()
 
+    suspend fun recap(since: String) = get<RecapResponse>("/api/recap?since=$since").events
+
+    suspend fun pulls(id: String) = get<PullsResponse>("/api/sessions/$id/pulls").pulls
+
+    suspend fun pull(id: String, number: Int) = get<PullDto>("/api/sessions/$id/pulls/$number")
+
+    suspend fun pullDiff(id: String, number: Int) = parsePatch(get<ChangesResponse>("/api/sessions/$id/pulls/$number/diff").patch)
+
+    /** Refused when the pull request's head is no longer [sha], the one shown. */
+    suspend fun mergePull(id: String, number: Int, method: String, sha: String) =
+        post<PullDto>("/api/sessions/$id/pulls/$number/merge", """{"method":"$method","sha":"$sha"}""")
+
+    suspend fun findings(id: String) = get<FindingsResponse>("/api/sessions/$id/findings").findings
+
+    /** Before a fix is asked for, so the list shows those findings as that reply's. */
+    suspend fun claimFindings(id: String, numbers: List<Int>) =
+        post<FindingsResponse>("/api/sessions/$id/findings/claim", """{"numbers":$numbers}""").findings
+
+    suspend fun setFinding(id: String, number: Int, status: String): List<FindingDto> = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(url("/api/sessions/$id/findings/$number")).withAuth()
+            .patch("""{"status":"$status"}""".toRequestBody("application/json".toMediaType())).build()
+        http.newCall(req).execute().use { res ->
+            val text = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw ApiError(res.code, text)
+            json.decodeFromString<FindingsResponse>(text).findings
+        }
+    }
+
     /** The task's workspace diff as a unified patch — the same route the web's Changes tab reads. */
     suspend fun sessionChanges(id: String, branch: Boolean = false): ChangesResponse =
         get("/api/sessions/$id/changes" + if (branch) "?scope=branch" else "")
@@ -407,4 +435,7 @@ internal const val HTTP_CACHE_BYTES = 20L * 1024 * 1024
 /** Over twice the server's 25 s heartbeat. */
 internal const val SSE_SILENCE_SECONDS = 60L
 
-class ApiError(val status: Int, body: String) : Exception("HTTP $status: ${body.take(160)}")
+class ApiError(val status: Int, body: String) : Exception("HTTP $status: ${body.take(160)}") {
+    /** The server's own words for what went wrong, when it gave any. */
+    val reason: String? = runCatching { (Json.parseToJsonElement(body) as JsonObject)["error"].str() }.getOrNull()
+}
