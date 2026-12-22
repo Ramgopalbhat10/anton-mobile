@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
@@ -25,6 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.mrgb.anton.data.api.ModelDto
+import `in`.mrgb.anton.data.api.incognitoModel
 import `in`.mrgb.anton.ui.components.*
 import `in`.mrgb.anton.ui.theme.Anton
 import `in`.mrgb.anton.ui.theme.Lucide
@@ -59,7 +61,8 @@ fun NewTaskSheet(
     val incognito = state.incognito
     val branch = state.branch
     val prompt = state.draft.text
-    val model = state.model
+    val auto = LocalAuto.current
+    val model = if (incognito) incognitoModel(state.model, auto) else state.model
     val reasoning = state.reasoning
     val busy = creating || state.draft.sending
     val locked = busy || state.choicesLocked
@@ -76,7 +79,7 @@ fun NewTaskSheet(
     val blind = atts.images.isNotEmpty() && Catalog.find(models, model.orEmpty())?.vision == false
     val canStart = (prompt.isNotBlank() || atts.count > 0) && !busy && !atts.reading && !blind
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 16.dp)) {
+    Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 16.dp)) {
         state.draft.error?.let { ErrorNotice(it, Modifier.padding(bottom = 10.dp)) }
         if (state.sessionId != null) {
             Text("Task created. Retry sends to the same task.", style = Type.Small, color = Anton.TextSecondary, modifier = Modifier.padding(bottom = 8.dp))
@@ -170,7 +173,7 @@ fun NewTaskSheet(
                                 reasoning = reasoning,
                                 onPick = { id, level -> if (!locked) { state.model = id; state.reasoning = level }; modelMenu = false },
                                 onDismiss = { modelMenu = false },
-                                auto = LocalAuto.current.takeUnless { incognito },
+                                auto = auto.takeUnless { incognito },
                             )
                         }
                     }

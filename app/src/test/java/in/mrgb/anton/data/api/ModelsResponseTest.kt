@@ -24,4 +24,9 @@ class ModelsResponseTest {
         assertEquals("a/off", r.startsOn(null))
         assertEquals(AUTO_MODEL, r.copy(auto = AutoViewDto(ready = true)).startsOn(null))
     }
+
+    @Test fun `an incognito chat never runs on Auto`() {
+        assertEquals("a/on", incognitoModel(AUTO_MODEL, AutoViewDto(true, everyday = "a/on")))
+        assertEquals("a/off", incognitoModel("a/off", AutoViewDto(true, everyday = "a/on")))
+    }
 }

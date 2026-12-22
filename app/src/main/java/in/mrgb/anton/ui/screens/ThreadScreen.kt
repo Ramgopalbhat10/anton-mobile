@@ -83,8 +83,9 @@ fun ThreadScreen(
     var menu by remember { mutableStateOf(false) }
     var showDiffs by remember(initialShowDiffs) { mutableStateOf(initialShowDiffs) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val short = typingInShortWindow()
     Column(Modifier.fillMaxSize().background(Anton.Panel)) {
-        Row(
+        if (!short) Row(
             Modifier.fillMaxWidth().hairlineBottom().heightIn(min = 56.dp).padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -172,13 +173,13 @@ fun ThreadScreen(
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.contentWidth()) {
-                if (s?.planReady == true || approval != null) {
+                if (!short && (s?.planReady == true || approval != null)) {
                     ApproveBar(approval?.sending == true, approval?.error, onApprovePlan, Modifier.padding(horizontal = 14.dp).padding(top = 8.dp))
                 }
                 Composer(
                     working = s?.working == true,
                     sending = sending,
-                    todos = todos,
+                    todos = if (short) emptyList() else todos,
                     draft = draft,
                     onSend = onSend,
                     onStop = onAbort,

@@ -45,7 +45,7 @@ fun TaskMenu(task: SessionDto, spaces: List<SpaceDto>, actions: TaskMenuActions,
     val others = spaces.filter { it.id != task.spaceId && it.state != "archived" }
     fun act(run: () -> Unit) = { run(); onDone() }
     when (page) {
-        TaskMenuPage.Actions -> Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
+        TaskMenuPage.Actions -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
             val inProject = task.spaceId != null
             MenuItem("Rename", { onPage(TaskMenuPage.Rename) }, icon = Lucide.Pencil)
             MenuItem(if (task.pinnedAt != null) "Unpin" else "Pin", act { actions.pin(task.pinnedAt == null) }, icon = Lucide.Pin)
@@ -59,10 +59,11 @@ fun TaskMenu(task: SessionDto, spaces: List<SpaceDto>, actions: TaskMenuActions,
             MenuSeparator()
             MenuItem("Delete", { onPage(TaskMenuPage.Delete) }, icon = Lucide.Trash2, destructive = true)
         }
-        TaskMenuPage.Rename -> Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        TaskMenuPage.Rename -> Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             var name by remember { mutableStateOf(task.title) }
-            AntonInput(name, { name = it.take(200) }, placeholder = "Task title", modifier = Modifier.fillMaxWidth())
-            Answer("Save", ButtonVariant.Primary, enabled = name.isNotBlank(), onCancel = onDone) { if (name.trim() != task.title) actions.rename(name); onDone() }
+            val save = { if (name.trim() != task.title) actions.rename(name); onDone() }
+            AntonInput(name, { name = it.take(200) }, placeholder = "Task title", onDone = { if (name.isNotBlank()) save() }, modifier = Modifier.fillMaxWidth())
+            Answer("Save", ButtonVariant.Primary, enabled = name.isNotBlank(), onCancel = onDone, onYes = save)
         }
         TaskMenuPage.Move -> Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
             others.forEach { space -> MenuItem(space.name.ifBlank { space.id }, act { actions.move(space.id) }, icon = Lucide.Folder) }

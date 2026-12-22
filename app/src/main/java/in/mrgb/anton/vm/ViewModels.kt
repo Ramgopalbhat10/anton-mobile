@@ -580,7 +580,7 @@ class NewTaskViewModel(private val repo: AntonRepository, private val store: Set
     fun start() = viewModelScope.launch {
         if (creation.incognito) {
             creation.startIncognito { id, text, outgoing ->
-                repo.sendIncognito(id, text, outgoing, creation.model.takeUnless { it == AUTO_MODEL } ?: repo.auto.value?.everyday, creation.reasoning)
+                repo.sendIncognito(id, text, outgoing, incognitoModel(creation.model, repo.auto.value), creation.reasoning)
             }
         } else {
             creation.start(planFirst.value, repo.api::createSession) { id, text, outgoing ->

@@ -137,7 +137,7 @@ private fun ServerSheet(
     var secret by remember { mutableStateOf(cfSecret) }
     AntonSheet(onDismiss = onDismiss, title = "Server", subtitle = "Every request carries the service token, including the live stream.") {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).imePadding(),
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Field("Server URL") {

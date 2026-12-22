@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -353,6 +354,12 @@ fun GhostIconButton(
 
 /* ── Input (shadcn Input / InputGroup) ── */
 
+/** The keyboard is up on a phone held sideways: only the field and its buttons fit. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun typingInShortWindow(): Boolean =
+    WindowInsets.isImeVisible && androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480
+
 /**
  * shadcn's Input: 36dp, 8dp radius, `border-input` hairline on a faint
  * `input/30` fill; focus turns the border to the accent and adds a 3dp ring.
@@ -371,6 +378,7 @@ fun AntonInput(
     mono: Boolean = false,
     secret: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onDone: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val focused by interactionSource.collectIsFocusedAsState()
@@ -389,6 +397,7 @@ fun AntonInput(
         cursorBrush = SolidColor(Anton.Accent),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = keyboardOptions,
+        keyboardActions = KeyboardActions(onDone = onDone?.let { done -> { done() } }),
         interactionSource = interactionSource,
         decorationBox = { inner ->
             Row(
@@ -630,10 +639,11 @@ fun AntonComposer(
     Column(
         Modifier.fillMaxWidth().clip(shape).background(Anton.Surface).border(1.dp, border, shape),
     ) {
-        AttachmentTray(atts, Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp))
+        if (!typingInShortWindow()) AttachmentTray(atts, Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp))
         BasicTextField(
             value = text, onValueChange = draft::edit, enabled = !busy,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
+            // The field gives way first, so Send stays in reach.
+            modifier = Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(min = 50.dp).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
             textStyle = Type.Body.copy(fontSize = 15.sp, lineHeight = 21.sp, color = Anton.TextPrimary),
             cursorBrush = SolidColor(Anton.Accent),
             maxLines = 6,

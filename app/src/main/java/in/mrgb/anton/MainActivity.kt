@@ -70,7 +70,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The app is dark whatever the system theme, so the bars always need light icons.
+        val bars = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
         // A recreated activity still holds the intent it was started with; only the first start opens it.
         if (savedInstanceState == null) asked.value = taskOf(intent)
         val images = (application as AntonApp).images

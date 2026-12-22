@@ -259,6 +259,9 @@ const val AUTO_MODEL = "anton/auto"
 @Serializable
 data class AutoViewDto(val ready: Boolean = false, val everyday: String? = null, val strong: String? = null, val advisor: String? = null)
 
+/** What an incognito chat runs on: Auto does not route there, so its everyday writer stands in. */
+fun incognitoModel(model: String?, auto: AutoViewDto?): String? = if (model == AUTO_MODEL) auto?.everyday else model
+
 @Serializable
 data class ModelsResponse(
     val models: List<ModelDto> = emptyList(),
