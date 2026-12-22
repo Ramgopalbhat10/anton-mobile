@@ -509,7 +509,24 @@ class ProjectsViewModel(private val repo: AntonRepository) : ViewModel() {
     }
 }
 
-class SettingsViewModel(private val store: SettingsStore, private val repo: AntonRepository) : ViewModel() {
+class SettingsViewModel(private val store: SettingsStore, private val repo: AntonRepository, private val push: `in`.mrgb.anton.push.Push) : ViewModel() {
+    val pushState = push.state
+    /** Whether finished tasks notify too: one choice for every device, kept on the server. Null until read. */
+    val pushFinished = MutableStateFlow<Boolean?>(null)
+    val pushNote = MutableStateFlow<String?>(null)
+
+    fun loadPush() = viewModelScope.launch { runCatching { repo.api.push() }.onSuccess { pushFinished.value = it.finished } }
+
+    fun turnPushOn(distributor: String) = pushing("Couldn't turn notifications on. Try again.") { push.turnOn(distributor) }
+    fun turnPushOff() = pushing("Couldn't turn notifications off. Try again.") { push.turnOff() }
+    fun testPush() = pushing("Couldn't send the test. Try again.") { push.sendTest(); pushNote.value = "Test sent. It should arrive in a few seconds." }
+    fun setPushFinished(on: Boolean) = pushing("Couldn't save that. Try again.") { repo.api.setPushFinished(on); pushFinished.value = on }
+
+    private fun pushing(failed: String, run: suspend () -> Unit) = viewModelScope.launch {
+        pushNote.value = null
+        try { run() } catch (e: CancellationException) { throw e } catch (e: Exception) { pushNote.value = failed }
+    }
+
     val models = MutableStateFlow<List<ModelDto>>(emptyList())
 
     fun loadModels() = viewModelScope.launch {
@@ -519,16 +536,10 @@ class SettingsViewModel(private val store: SettingsStore, private val repo: Anto
     fun setDefaultModel(id: String) = viewModelScope.launch { store.setDefaultModel(id) }
 
     val config = store.config.stateIn(viewModelScope, SharingStarted.Eagerly, ServerConfig(""))
-    val notifyNeedsYou = store.notifyNeedsYou.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-    val notifyFinished = store.notifyFinished.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-    val notifyWorking = store.notifyWorking.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val planFirst = store.planFirst.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val defaultModel = store.defaultModel.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun setServer(url: String, id: String, secret: String) = viewModelScope.launch { store.setServer(url, id, secret) }
-    fun setNeedsYou(v: Boolean) = viewModelScope.launch { store.setNotifyNeedsYou(v) }
-    fun setFinished(v: Boolean) = viewModelScope.launch { store.setNotifyFinished(v) }
-    fun setWorking(v: Boolean) = viewModelScope.launch { store.setNotifyWorking(v) }
     fun setPlanFirst(v: Boolean) = viewModelScope.launch { store.setPlanFirst(v) }
 }
 

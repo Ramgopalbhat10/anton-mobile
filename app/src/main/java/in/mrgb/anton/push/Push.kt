@@ -74,6 +74,8 @@ class Push(private val context: Context, private val api: AntonApi) {
         }
     }
 
+    suspend fun sendTest() { api.testPush(prefs.getString(ENDPOINT, null) ?: error("Not registered")) }
+
     fun onFailed() { _state.value = PushState.Failed }
 
     /** The distributor dropped us: the server's copy of the endpoint is dead too. */

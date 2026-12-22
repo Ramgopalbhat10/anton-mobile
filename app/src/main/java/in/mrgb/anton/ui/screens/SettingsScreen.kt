@@ -23,15 +23,15 @@ fun SettingsScreen(
     baseUrl: String,
     cfId: String,
     cfSecret: String,
-    notifyNeedsYou: Boolean,
-    notifyFinished: Boolean,
-    notifyWorking: Boolean,
+    push: `in`.mrgb.anton.push.PushState,
+    pushFinished: Boolean?,
+    pushNote: String?,
     planFirst: Boolean,
     defaultModel: String?,
     onServer: (String, String, String) -> Unit,
-    onToggleNeedsYou: (Boolean) -> Unit,
-    onToggleFinished: (Boolean) -> Unit,
-    onToggleWorking: (Boolean) -> Unit,
+    onPush: (Boolean) -> Unit,
+    onPushFinished: (Boolean) -> Unit,
+    onPushTest: () -> Unit,
     onTogglePlanFirst: (Boolean) -> Unit,
     tabIndex: Int,
     onNav: (Int) -> Unit,
@@ -71,12 +71,27 @@ fun SettingsScreen(
             }
             GroupLabel("Notify me")
             AntonCard(Modifier.fillMaxWidth()) {
-                ToggleRow("Needs you", "questions, plan approvals, failures", notifyNeedsYou, onToggleNeedsYou)
-                Hairline()
-                ToggleRow("Finished", "task done or PR opened", notifyFinished, onToggleFinished)
-                Hairline()
-                ToggleRow("Working updates", "silent while the app is open", notifyWorking, onToggleWorking)
+                val on = push != `in`.mrgb.anton.push.PushState.Off
+                ToggleRow(
+                    "Notifications on this phone",
+                    when (push) {
+                        `in`.mrgb.anton.push.PushState.Off -> "questions, plans and failures"
+                        `in`.mrgb.anton.push.PushState.Connecting -> "connecting…"
+                        `in`.mrgb.anton.push.PushState.On -> "on for questions, plans and failures"
+                        `in`.mrgb.anton.push.PushState.Failed -> "couldn't connect; turn off and on to retry"
+                    },
+                    on, onPush,
+                )
+                if (push == `in`.mrgb.anton.push.PushState.On) {
+                    pushFinished?.let { finished ->
+                        Hairline()
+                        ToggleRow("Finished tasks too", "applies to all your devices", finished, onPushFinished)
+                    }
+                    Hairline()
+                    ListRow("Send a test", onClick = onPushTest)
+                }
             }
+            pushNote?.let { Text(it, style = Type.Small, color = Anton.TextSecondary, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
             GroupLabel("Defaults")
             AntonCard(Modifier.fillMaxWidth()) {
                 ListRow("Model", onClick = { onLoadModels(); picking = true }, trailing = {

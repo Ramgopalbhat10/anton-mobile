@@ -38,6 +38,7 @@ import `in`.mrgb.anton.ui.components.TaskMenuSheet
 import `in`.mrgb.anton.ui.components.EmptyState
 import `in`.mrgb.anton.ui.components.SectionLabel
 import `in`.mrgb.anton.ui.components.contentWidth
+import `in`.mrgb.anton.push.rememberPushSetup
 import `in`.mrgb.anton.ui.screens.*
 import `in`.mrgb.anton.ui.theme.Anton
 import `in`.mrgb.anton.ui.theme.AntonTheme
@@ -56,14 +57,27 @@ private sealed class Screen {
 }
 
 class MainActivity : ComponentActivity() {
+    /** The task a tapped notice or an anton://task/<id> link asks for, until the app has opened it. */
+    private val asked = mutableStateOf<String?>(null)
+
+    private fun taskOf(intent: android.content.Intent?): String? =
+        intent?.data?.takeIf { it.scheme == "anton" && it.host == "task" }?.lastPathSegment?.takeIf { Regex("[\\w-]+").matches(it) }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        taskOf(intent)?.let { asked.value = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // A recreated activity still holds the intent it was started with; only the first start opens it.
+        if (savedInstanceState == null) asked.value = taskOf(intent)
         val images = (application as AntonApp).images
         setContent {
             AntonTheme {
                 Surface(Modifier.fillMaxSize(), color = Anton.Canvas) {
-                    `in`.mrgb.anton.ui.components.MediaHost(images) { App() }
+                    `in`.mrgb.anton.ui.components.MediaHost(images) { App(asked.value) { asked.value = null } }
                 }
             }
         }
@@ -72,12 +86,15 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun App() {
+private fun App(asked: String?, onOpened: () -> Unit) {
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as AntonApp
     val back = remember { mutableStateListOf<Screen>(Screen.Tasks) }
     var newTask by rememberSaveable { mutableStateOf(false) }
     val screen = back.last()
     val push: (Screen) -> Unit = { back.add(it) }
+    LaunchedEffect(asked) {
+        asked?.let { id -> if ((back.last() as? Screen.Thread)?.id != id) back.add(Screen.Thread(id)); onOpened() }
+    }
     BackHandler(enabled = back.size > 1) { back.removeAt(back.lastIndex) }
 
     val tabIndex = when (screen) {
@@ -256,19 +273,22 @@ private fun App() {
         }
         is Screen.Settings -> {
             val vm = settingsVm(app)
+            LaunchedEffect(Unit) { vm.loadPush() }
+            val turnOn = rememberPushSetup(onDistributor = { vm.turnPushOn(it) }, onNote = { vm.pushNote.value = it })
             val cfg = vm.config.collectAsState().value
             CompositionLocalProvider(LocalAuto provides auto) { SettingsScreen(
                 baseUrl = cfg.baseUrl, cfId = cfg.cfClientId, cfSecret = cfg.cfClientSecret,
-                notifyNeedsYou = vm.notifyNeedsYou.collectAsState().value,
-                notifyFinished = vm.notifyFinished.collectAsState().value,
-                notifyWorking = vm.notifyWorking.collectAsState().value,
+                push = vm.pushState.collectAsState().value,
+                pushFinished = vm.pushFinished.collectAsState().value,
+                pushNote = vm.pushNote.collectAsState().value,
                 planFirst = vm.planFirst.collectAsState().value,
                 defaultModel = vm.defaultModel.collectAsState().value,
                 models = vm.models.collectAsState().value,
                 onDefaultModel = vm::setDefaultModel, onLoadModels = vm::loadModels,
                 onServer = vm::setServer,
-                onToggleNeedsYou = vm::setNeedsYou, onToggleFinished = vm::setFinished,
-                onToggleWorking = vm::setWorking, onTogglePlanFirst = vm::setPlanFirst,
+                onPush = { on -> if (on) turnOn() else vm.turnPushOff() },
+                onPushFinished = { vm.setPushFinished(it) }, onPushTest = { vm.testPush() },
+                onTogglePlanFirst = vm::setPlanFirst,
                 tabIndex = tabIndex, onNav = nav, onNew = { newTask = true },
             ) }
         }
@@ -335,7 +355,7 @@ private fun App() {
 @Composable private fun projectsVm(app: AntonApp) = viewModel<ProjectsViewModel>(factory = factory { ProjectsViewModel(app.repository) })
 @Composable private fun threadVm(app: AntonApp, id: String) = viewModel<ThreadViewModel>(key = "thread-$id", factory = factory { ThreadViewModel(app.repository, id) })
 @Composable private fun incognitoVm(app: AntonApp, id: String) = viewModel<IncognitoViewModel>(key = "incognito-$id", factory = factory { IncognitoViewModel(app.repository, id) })
-@Composable private fun settingsVm(app: AntonApp) = viewModel<SettingsViewModel>(factory = factory { SettingsViewModel(app.store, app.repository) })
+@Composable private fun settingsVm(app: AntonApp) = viewModel<SettingsViewModel>(factory = factory { SettingsViewModel(app.store, app.repository, app.push) })
 @Composable private fun newTaskVm(app: AntonApp) = viewModel<NewTaskViewModel>(factory = factory { NewTaskViewModel(app.repository, app.store) })
 
 private fun <T : ViewModel> factory(create: () -> T) = object : ViewModelProvider.Factory {

@@ -499,10 +499,10 @@ class UiSnapshots {
     fun settingsScreen() = snap {
         SettingsScreen(
             baseUrl = "https://code.mrgb.in", cfId = "3795279e….access", cfSecret = "••••••",
-            notifyNeedsYou = true, notifyFinished = true, notifyWorking = false, planFirst = true,
+            push = `in`.mrgb.anton.push.PushState.On, pushFinished = false, pushNote = null, planFirst = true,
             defaultModel = "openai/gpt-6.1-terra",
             onServer = { _, _, _ -> },
-            onToggleNeedsYou = {}, onToggleFinished = {}, onToggleWorking = {}, onTogglePlanFirst = {},
+            onPush = {}, onPushFinished = {}, onPushTest = {}, onTogglePlanFirst = {},
             tabIndex = 3, onNav = {},
         )
     }
