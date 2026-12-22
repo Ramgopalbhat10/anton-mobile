@@ -14,20 +14,15 @@ import `in`.mrgb.anton.data.api.SkillRowDto
 import `in`.mrgb.anton.data.api.TaskSkillDto
 import `in`.mrgb.anton.ui.theme.Anton
 import `in`.mrgb.anton.ui.theme.Type
-import java.util.Locale
 
-/** Build credit as the web writes it (src/web/lib/format.ts `creditText`): merged pull requests' worth. */
-fun creditText(credit: Double): String = when {
-    credit <= 0 -> "0"
-    credit < 0.05 -> "<0.1"
-    else -> String.format(Locale.US, "%.1f", credit)
-}
+/** "3 merged PRs", as the web's Home card writes it. */
+fun mergedPrsText(count: Int): String = "$count merged ${if (count == 1) "PR" else "PRs"}"
 
-/** The skills that wrote the most of what merged, as bars; mirrors src/web/components/home/top-skills.tsx. */
+/** The skills loaded in the most tasks that merged, as bars; mirrors src/web/components/home/top-skills.tsx. */
 @Composable
 fun TopSkillsCard(rows: List<SkillRowDto>, modifier: Modifier = Modifier) {
     if (rows.isEmpty()) return
-    val top = rows.maxOf { it.credit }.coerceAtLeast(0.0001)
+    val top = rows.maxOf { it.mergedPrs }.coerceAtLeast(1)
     Column(modifier) {
         SectionLabel("Skills that shipped · 30 days", modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 6.dp))
         AntonCard(Modifier.fillMaxWidth()) {
@@ -36,9 +31,9 @@ fun TopSkillsCard(rows: List<SkillRowDto>, modifier: Modifier = Modifier) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(row.skill, style = Type.Small, color = Anton.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(112.dp))
                         Box(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp)).background(Anton.Hover)) {
-                            Box(Modifier.fillMaxHeight().fillMaxWidth((row.credit / top).toFloat().coerceIn(0.04f, 1f)).clip(RoundedCornerShape(3.dp)).background(Anton.Accent))
+                            Box(Modifier.fillMaxHeight().fillMaxWidth((row.mergedPrs.toFloat() / top).coerceIn(0.04f, 1f)).clip(RoundedCornerShape(3.dp)).background(Anton.Accent))
                         }
-                        Text("${creditText(row.credit)} PRs", style = Type.Num, color = Anton.TextSecondary)
+                        Text(mergedPrsText(row.mergedPrs), style = Type.Num, color = Anton.TextSecondary)
                     }
                 }
             }
@@ -51,7 +46,6 @@ fun skillChipLabel(item: TaskSkillDto): String = buildString {
     append(item.skill)
     if (!item.activated) append(" · not used")
     else if (item.trigger == "user_named") append(" · asked")
-    item.mergedShare?.takeIf { item.activated }?.let { append(" · ${Math.round(it * 100)}%") }
 }
 
 /** The task's skills under its pull request, in the server's order (the ones that wrote the most first), as the web's PR card lists them. */

@@ -243,7 +243,7 @@ class UiSnapshots {
             sessions = tasks, tab = TasksTab.All, query = "",
             onTab = {}, onQuery = {}, onOpen = {}, onNew = {}, onRefresh = {},
             tabIndex = 0, onNav = {},
-            topSkills = listOf(SkillRowDto("tdd", 3.4, 9), SkillRowDto("frontend-design", 2.1, 6), SkillRowDto("db-migrations", 1.2, 3), SkillRowDto("pdf", 0.6, 1)),
+            topSkills = listOf(SkillRowDto("tdd", 9, 14), SkillRowDto("frontend-design", 6, 11), SkillRowDto("db-migrations", 3, 4), SkillRowDto("pdf", 1, 3)),
         )
     }
 

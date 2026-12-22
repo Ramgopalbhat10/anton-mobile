@@ -32,7 +32,7 @@ class ChangeRefreshTest {
                         path == "/api/mobile/sessions/t1" -> """{"session":{"id":"t1","title":"Task"}}"""
                         path == "/api/agents/coder/t1" -> """{"messages":[{"id":"u1","role":"user","parts":[{"type":"text","text":"hi"}]}],"window":{"before":null,"total":1}}"""
                         path.endsWith("/changes") -> """{"patch":""}"""
-                        path == "/api/insights/skills" -> """{"days":30,"skills":[{"skill":"tdd","credit":2.4,"mergedShaped":3},{"skill":"idle","credit":0}]}"""
+                        path == "/api/insights/skills" -> """{"days":30,"skills":[{"skill":"tdd","mergedPrs":3,"tasksUsing":4},{"skill":"idle","mergedPrs":0}]}"""
                         path == "/api/sessions/t1/skill-usage" -> """{"skills":[{"skill":"tdd","activated":true,"trigger":"user_named","mergedShare":0.6}]}"""
                         else -> "{}"
                     }
