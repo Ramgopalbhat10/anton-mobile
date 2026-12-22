@@ -196,7 +196,7 @@ fun ModelPicker(
     var fast by remember(staged) { mutableStateOf(isCurrent && currentOpts?.chosenFast == true) }
     var effort by remember(staged) { mutableStateOf(staged?.let { if (isCurrent) Catalog.effective(it, reasoning) else it.defaultReasoning }) }
 
-    val listed = models.filter { it.variant == null }
+    val listed = models.filter { it.variant == null && (it.offered || it.id == currentOpts?.base?.id) }
     val sources = Catalog.sourcesOf(listed)
     val shown = listed.filter { m ->
         (source == null || Catalog.sourceOf(m) == source) && Catalog.matches(m, q) && filters.all { it.test(m) }

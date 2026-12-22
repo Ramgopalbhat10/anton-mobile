@@ -237,6 +237,8 @@ private fun App() {
                 notifyWorking = vm.notifyWorking.collectAsState().value,
                 planFirst = vm.planFirst.collectAsState().value,
                 defaultModel = vm.defaultModel.collectAsState().value,
+                models = vm.models.collectAsState().value,
+                onDefaultModel = vm::setDefaultModel, onLoadModels = vm::loadModels,
                 onServer = vm::setServer,
                 onToggleNeedsYou = vm::setNeedsYou, onToggleFinished = vm::setFinished,
                 onToggleWorking = vm::setWorking, onTogglePlanFirst = vm::setPlanFirst,
@@ -263,6 +265,7 @@ private fun App() {
                 planFirst = vm.planFirst.collectAsState().value,
                 creating = vm.creation.draft.sending,
                 state = vm.creation,
+                startModel = vm.startModel.collectAsState().value,
                 onRepo = vm::pickRepo,
                 onPlanFirst = vm::setPlanFirst,
                 onStart = { vm.start() },
@@ -302,7 +305,7 @@ private fun ActivityScreen(
 @Composable private fun projectsVm(app: AntonApp) = viewModel<ProjectsViewModel>(factory = factory { ProjectsViewModel(app.repository) })
 @Composable private fun threadVm(app: AntonApp, id: String) = viewModel<ThreadViewModel>(key = "thread-$id", factory = factory { ThreadViewModel(app.repository, id) })
 @Composable private fun incognitoVm(app: AntonApp, id: String) = viewModel<IncognitoViewModel>(key = "incognito-$id", factory = factory { IncognitoViewModel(app.repository, id) })
-@Composable private fun settingsVm(app: AntonApp) = viewModel<SettingsViewModel>(factory = factory { SettingsViewModel(app.store) })
+@Composable private fun settingsVm(app: AntonApp) = viewModel<SettingsViewModel>(factory = factory { SettingsViewModel(app.store, app.repository) })
 @Composable private fun newTaskVm(app: AntonApp) = viewModel<NewTaskViewModel>(factory = factory { NewTaskViewModel(app.repository, app.store) })
 
 private fun <T : ViewModel> factory(create: () -> T) = object : ViewModelProvider.Factory {

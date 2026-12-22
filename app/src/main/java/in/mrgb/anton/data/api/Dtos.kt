@@ -242,6 +242,8 @@ data class ModelDto(
     val subscription: String? = null,
     /** A plan model's larger context or fast mode: the model it is a variant of. */
     val variant: ModelVariantDto? = null,
+    /** Turned on under the web's Settings › Subscriptions; pickers list only these, plus the model in use. */
+    @kotlinx.serialization.Transient val offered: Boolean = true,
 )
 
 @Serializable
@@ -255,7 +257,19 @@ data class ModelsResponse(
     val models: List<ModelDto> = emptyList(),
     val default: String? = null,
     val pinned: List<String> = emptyList(),
-)
+    /** Base model ids the pickers offer; null from a server that does not say. */
+    val enabled: List<String>? = null,
+) {
+    fun marked(): ModelsResponse {
+        val on = enabled?.toSet() ?: return this
+        return copy(models = models.map { it.copy(offered = (it.variant?.of ?: it.id) in on) })
+    }
+
+    /** What a new task starts on: your choice in the app, else the server's default, else the first model offered. */
+    fun startsOn(chosen: String?): String? =
+        listOfNotNull(chosen, default).firstOrNull { id -> models.any { it.id == id } }
+            ?: models.firstOrNull { it.offered && it.variant == null }?.id
+}
 
 @Serializable
 data class RepoDto(val id: String = "", val repoFullName: String = "", val defaultBranch: String = "main")

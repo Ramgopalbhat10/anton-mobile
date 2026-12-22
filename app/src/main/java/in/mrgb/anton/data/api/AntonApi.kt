@@ -119,7 +119,7 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
 
     suspend fun space(id: String) = get<SpaceDto>("/api/mobile/spaces/$id")
 
-    suspend fun models() = get<ModelsResponse>("/api/mobile/models")
+    suspend fun models() = get<ModelsResponse>("/api/mobile/models").marked()
 
     suspend fun projects() = get<ProjectsResponse>("/api/projects").projects
 

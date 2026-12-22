@@ -51,8 +51,10 @@ fun NewTaskSheet(
     onStart: () -> Unit,
     onDismiss: () -> Unit,
     state: TaskCreation = remember { TaskCreation() },
+    startModel: String? = models.firstOrNull { it.variant == null }?.id,
 ) {
-    LaunchedEffect(state) { state.initialize(repos.firstOrNull()?.first, models.firstOrNull { it.variant == null }?.id) }
+    LaunchedEffect(state) { state.initialize(repos.firstOrNull()?.first, startModel) }
+    LaunchedEffect(state, startModel) { state.offerModel(startModel) }
     val repo = state.projectId
     val incognito = state.incognito
     val branch = state.branch

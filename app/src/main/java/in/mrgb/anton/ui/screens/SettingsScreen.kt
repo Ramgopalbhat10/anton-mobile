@@ -36,7 +36,11 @@ fun SettingsScreen(
     tabIndex: Int,
     onNav: (Int) -> Unit,
     onNew: () -> Unit = {},
+    models: List<`in`.mrgb.anton.data.api.ModelDto> = emptyList(),
+    onDefaultModel: (String) -> Unit = {},
+    onLoadModels: () -> Unit = {},
 ) {
+    var picking by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     val host = baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')
     Column(Modifier.fillMaxSize().background(Anton.Panel)) {
@@ -75,8 +79,8 @@ fun SettingsScreen(
             }
             GroupLabel("Defaults")
             AntonCard(Modifier.fillMaxWidth()) {
-                ListRow("Model", trailing = {
-                    Text(defaultModel?.substringAfterLast('/') ?: "server default", style = Type.Small, color = Anton.TextTertiary)
+                ListRow("Model", onClick = { onLoadModels(); picking = true }, trailing = {
+                    Text(defaultModel?.let { Catalog.chipLabel(models, it) } ?: "server default", style = Type.Small, color = Anton.TextTertiary)
                 })
                 Hairline()
                 ToggleRow("Plan first", "new tasks open in plan mode", planFirst, onTogglePlanFirst)
@@ -89,6 +93,9 @@ fun SettingsScreen(
         }
         }
         BottomBar(tabIndex, onNav, onNew)
+    }
+    if (picking) {
+        ModelPickerSheet(models, defaultModel.orEmpty(), onPick = { id, _ -> onDefaultModel(id); picking = false }, onDismiss = { picking = false })
     }
     if (editing) {
         ServerSheet(baseUrl, cfId, cfSecret, onSave = { u, i, s -> onServer(u, i, s); editing = false }, onDismiss = { editing = false })

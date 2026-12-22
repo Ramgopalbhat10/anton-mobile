@@ -506,7 +506,15 @@ class ProjectsViewModel(private val repo: AntonRepository) : ViewModel() {
     }
 }
 
-class SettingsViewModel(private val store: SettingsStore) : ViewModel() {
+class SettingsViewModel(private val store: SettingsStore, private val repo: AntonRepository) : ViewModel() {
+    val models = MutableStateFlow<List<ModelDto>>(emptyList())
+
+    fun loadModels() = viewModelScope.launch {
+        if (models.value.isEmpty()) runCatching { repo.models() }.onSuccess { models.value = it.models }
+    }
+
+    fun setDefaultModel(id: String) = viewModelScope.launch { store.setDefaultModel(id) }
+
     val config = store.config.stateIn(viewModelScope, SharingStarted.Eagerly, ServerConfig(""))
     val notifyNeedsYou = store.notifyNeedsYou.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val notifyFinished = store.notifyFinished.stateIn(viewModelScope, SharingStarted.Eagerly, true)
@@ -527,6 +535,7 @@ class NewTaskViewModel(private val repo: AntonRepository, private val store: Set
     val defaultBranch = MutableStateFlow<String?>(null)
     private var repoDefaults = mapOf<String, String>()
     val models = MutableStateFlow<List<ModelDto>>(emptyList())
+    val startModel = MutableStateFlow<String?>(null)
     val creation = TaskCreation(viewModelScope)
     val planFirst = store.planFirst.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
@@ -538,7 +547,10 @@ class NewTaskViewModel(private val repo: AntonRepository, private val store: Set
                 defaultBranch.value = list.firstOrNull()?.defaultBranch
                 repos.value.firstOrNull()?.first?.let { pickRepo(it) }
             }
-            runCatching { repo.api.models() }.onSuccess { r -> models.value = r.models }
+            runCatching { repo.api.models() }.onSuccess { r ->
+                startModel.value = r.startsOn(store.defaultModel.first())
+                models.value = r.models
+            }
         }
     }
 
