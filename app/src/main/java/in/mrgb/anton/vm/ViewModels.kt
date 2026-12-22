@@ -91,11 +91,15 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
     private val diffReads = LatestRead()
     private val todoReads = LatestRead()
     private val skillReads = LatestRead()
+    private val _desk = MutableStateFlow(`in`.mrgb.anton.ui.components.ApprovalDesk(decide = ::decide))
+    /** The connector calls and emails this task asks you to run or send. */
+    val desk = _desk.asStateFlow()
 
     init {
         refresh()
         refreshTodos()
         refreshSkills()
+        refreshApprovals()
         viewModelScope.launch { runCatching { repo.api.sessionReasoning(sessionId) }.onSuccess { reasoning.value = it } }
         // The composer chip names the model from the catalog, so load it up front.
         loadModels()
@@ -107,12 +111,14 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
                         "files" -> refreshDiffs()
                         "todos" -> refreshTodos()
                         "skills" -> refreshSkills()
+                        "approvals", "mail" -> refreshApprovals()
                         else -> refresh(diffs = e.what == null || e.what == "state")
                     }
                 }
                 if (e.name == "sessions") {
                     refresh(diffs = false)
                     refreshTodos()
+                    refreshApprovals()
                 }
             }
         }
@@ -124,7 +130,7 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
                 kotlinx.coroutines.delay(if (live && _bundle.value?.session?.working != true) SAFETY_NET_MS else 4_000)
                 // A stream that is up sends `files` for every change to the diff, and `todos` for every new list.
                 refresh(diffs = !repo.live.value)
-                if (!repo.live.value) { refreshTodos(); refreshSkills() }
+                if (!repo.live.value) { refreshTodos(); refreshSkills(); refreshApprovals() }
             }
         }
     }
@@ -178,6 +184,27 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
 
     private fun submit(text: String, outgoing: OutgoingDraft, consumeDraft: Boolean) = viewModelScope.launch {
         if (draft.deliver(text, outgoing, consumeDraft) { body, files -> repo.send(sessionId, body, files, draft.uploads) }) refresh()
+    }
+
+    fun refreshApprovals() = viewModelScope.launch {
+        runCatching { repo.api.toolApprovals(sessionId) }.onSuccess { list -> _desk.update { it.copy(tools = list) } }
+        runCatching { repo.api.mailApprovals(sessionId) }.onSuccess { list -> _desk.update { it.copy(mails = list) } }
+    }
+
+    private fun decide(id: String, yes: Boolean) {
+        if (id in _desk.value.busy) return
+        _desk.update { it.copy(busy = it.busy + id, errors = it.errors - id) }
+        viewModelScope.launch {
+            try {
+                if (id.startsWith("mail_")) repo.api.decideMail(sessionId, id, yes) else repo.api.decideTool(sessionId, id, yes)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _desk.update { it.copy(errors = it.errors + (id to "Couldn't send your answer. Try again.")) }
+            }
+            refreshApprovals().join()
+            _desk.update { it.copy(busy = it.busy - id) }
+        }
     }
 
     data class Approval(val sending: Boolean = false, val error: String? = null)

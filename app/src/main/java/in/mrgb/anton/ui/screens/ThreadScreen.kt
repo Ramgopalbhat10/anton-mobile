@@ -75,6 +75,7 @@ fun ThreadScreen(
     onLoadOlder: () -> Unit = {},
     approval: `in`.mrgb.anton.vm.ThreadViewModel.Approval? = null,
     onApprovePlan: () -> Unit = {},
+    desk: ApprovalDesk = ApprovalDesk(),
 ) {
     val s = bundle?.session
     var menu by remember { mutableStateOf(false) }
@@ -129,6 +130,7 @@ fun ThreadScreen(
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             CompositionLocalProvider(
                 LocalAnswer provides onAnswer,
+                LocalApprovals provides desk,
                 LocalAnswerEnabled provides (!sending && !draft.sending && !draft.attachments.reading),
                 LocalRuns provides bundle?.runs.orEmpty(),
                 LocalFilePlace provides FilePlace(sessionId = s?.id, spaceId = s?.spaceId),
@@ -274,6 +276,7 @@ private fun PartView(p: PartDto) {
     when (p.type) {
         "text" -> Markdown(p.text.orEmpty(), colors = mdColors(), typography = mdType(), padding = mdPadding())
         "ask" -> AskCard(p)
+        "approval" -> p.path?.let { ApprovalCard(it) }
         "plan" -> PlanCard(p) { Markdown(it, colors = mdColors(), typography = mdType(), padding = mdPadding()) }
         "thread" -> ThreadCard(p)
         "file" -> (p.title ?: p.path)?.let { name ->

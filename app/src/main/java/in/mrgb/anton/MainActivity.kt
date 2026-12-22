@@ -194,6 +194,7 @@ private fun App() {
                 onLoadModels = vm::loadModels,
                 older = vm.older.collectAsState().value,
                 onLoadOlder = { vm.loadOlder() },
+                desk = vm.desk.collectAsState().value,
                 approval = vm.approval.collectAsState().value,
                 onApprovePlan = { vm.approvePlan() },
             )
