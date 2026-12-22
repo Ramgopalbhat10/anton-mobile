@@ -548,8 +548,8 @@ class NewTaskViewModel(private val repo: AntonRepository, private val store: Set
                 repos.value.firstOrNull()?.first?.let { pickRepo(it) }
             }
             runCatching { repo.api.models() }.onSuccess { r ->
-                startModel.value = r.startsOn(store.defaultModel.first())
                 models.value = r.models
+                store.defaultModel.collect { startModel.value = r.startsOn(it) }
             }
         }
     }
