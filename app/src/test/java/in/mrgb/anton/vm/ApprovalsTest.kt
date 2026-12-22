@@ -2,9 +2,10 @@ package `in`.mrgb.anton.vm
 
 import androidx.lifecycle.viewModelScope
 import `in`.mrgb.anton.data.TaskAttachmentServer
+import kotlinx.coroutines.job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -42,7 +43,7 @@ class ApprovalsTest {
                         ),
                         sent,
                     )
-                } finally { vm.viewModelScope.cancel() }
+                } finally { vm.viewModelScope.coroutineContext.job.cancelAndJoin() }
             }
         } finally { Dispatchers.resetMain() }
     }

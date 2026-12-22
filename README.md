@@ -4,7 +4,7 @@ A minimal, linear Android client for [Anton](https://github.com/Ramgopalbhat10/a
 
 ## Design kit
 
-The UI mirrors the web app's shadcn components without pulling in a UI library (release APK ≈ 1.65 MB). The full reference (colours, type, spacing scale, components, icons, size budget) is in [docs/design/mobile-design-kit.md](docs/design/mobile-design-kit.md).
+The UI mirrors the web app's shadcn components without pulling in a UI library (release APK under 2 MB). The full reference (colours, type, spacing scale, components, icons, size budget) is in [docs/design/mobile-design-kit.md](docs/design/mobile-design-kit.md).
 
 - `ui/theme/Theme.kt` — Anton tokens, the `Space` spacing scale, plus the shadcn aliases the web maps onto them (`popover`, `input`, `ring`), Geist + Geist Mono (variable TTFs, Latin subset, ~67 KB in the APK; OFL, see `licenses/`), and a press highlight that replaces Material's ripple.
 - `ui/theme/Lucide.kt` — the lucide icons the web uses, as small stroke vectors (no icon library).
@@ -17,6 +17,8 @@ The UI mirrors the web app's shadcn components without pulling in a UI library (
 - **Thread** — user bubbles, markdown replies, collapsed step trace, inline ask/plan cards, composer whose send button becomes Stop while the sandbox is live.
 - **New task** — bottom sheet: repo, branch, prompt, model, Plan-first.
 - **Project** — coordinator card + threads in the same row anatomy.
+- **Home** — what waits on you as a stack of cards you answer or approve, what runs now, a recap of today, this week or this month, and the skills that shipped. Settings opens from its gear.
+- **Pull request** — checks, description, commits, discussion and diff, the bugs reviews found with Fix, Fixed and Invalid, and a merge you confirm.
 - **Inbox** — questions, plans, approvals and finished work by day; answers, approvals and Run/Send in place.
 - **Settings** — server URL, Cloudflare Access service-token pair, notifications, default model, Plan first.
 
@@ -47,7 +49,7 @@ CF-Access-Client-Id: …
 CF-Access-Client-Secret: …
 ```
 
-Create the token in Zero Trust → Access → Service Auth → Service Tokens, and add a Service Auth policy allowing it on the application's Access app. Enter the pair once in the app's Settings (stored in DataStore; rotate from the dashboard if the phone is lost). Browsers keep their email+OTP flow untouched.
+Create the token in Zero Trust → Access → Service Auth → Service Tokens, and add a Service Auth policy allowing it on the application's Access app. Enter the pair once in the app's Settings (kept in the app's private storage, never backed up; rotate from the dashboard if the phone is lost). Browsers keep their email+OTP flow untouched.
 
 ## Artifact downloads
 
@@ -78,7 +80,7 @@ Alternatively, set `sdk.dir=/absolute/path/to/android-sdk` in the ignored `local
 ### APK variants and signing
 
 - `./gradlew :app:assembleDebug` produces a debug-signed APK at `app/build/outputs/apk/debug/app-debug.apk`. This variant includes development tooling and is **not** the small distribution artifact.
-- `./gradlew :app:assembleRelease` enables R8 minification and resource shrinking, producing `app/build/outputs/apk/release/app-release-unsigned.apk`. Measure the **signed release APK** when checking the roughly **1.7 MB** size target; the exact size depends on the source and toolchain.
+- `./gradlew :app:assembleRelease` enables R8 minification and resource shrinking, producing `app/build/outputs/apk/release/app-release-unsigned.apk`. Measure the **signed release APK** when checking that it stays under **2 MB**; the exact size depends on the source and toolchain.
 
 Release signing is deliberately not configured with a checked-in key. To create an installable sandbox build, generate a local test key outside the repository and sign the optimized APK:
 
@@ -91,7 +93,8 @@ keytool -genkeypair -keystore /tmp/anton-sandbox.p12 -storetype PKCS12 \
   app/build/outputs/apk/release/app-release-unsigned.apk /tmp/anton-aligned.apk
 "$ANDROID_HOME/build-tools/34.0.0/apksigner" sign \
   --ks /tmp/anton-sandbox.p12 --ks-key-alias anton-sandbox \
-  --ks-pass pass:android --key-pass pass:android --v4-signing-enabled false \
+  --ks-pass pass:android --key-pass pass:android \
+  --v1-signing-enabled false --v4-signing-enabled false \
   --out /tmp/anton-release.apk /tmp/anton-aligned.apk
 "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose /tmp/anton-release.apk
 "$ANDROID_HOME/build-tools/34.0.0/zipalign" -c -v 4 /tmp/anton-release.apk

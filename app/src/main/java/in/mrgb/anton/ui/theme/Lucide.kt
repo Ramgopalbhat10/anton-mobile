@@ -164,4 +164,10 @@ object Lucide {
     val ListFilter by lazy { icon("list-filter", "M3 6h18", "M7 12h10", "M10 18h4") }
     val Rabbit by lazy { icon("rabbit", "M13 16a3 3 0 0 1 2.24 5", "M18 12h.01", "M18 21h-8a4 4 0 0 1-4-4 7 7 0 0 1 7-7h.2L9.6 6.4a1 1 0 1 1 2.8-2.8L15.8 7h.2c3.3 0 6 2.7 6 6v1a2 2 0 0 1-2 2h-1a3 3 0 0 0-3 3", "M20 8.54V4a2 2 0 1 0-4 0v3", "M7.612 12.524a3 3 0 1 0-1.6 4.3") }
     val Gauge by lazy { icon("gauge", "m12 14 4-4", "M3.34 19a10 10 0 1 1 17.32 0") }
+    val House by lazy { icon("house", "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8", "M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z") }
+    val FileDiff by lazy { icon("file-diff", "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", "M9 10h6", "M12 13V7", "M9 17h6") }
+    val GitMerge by lazy { icon("git-merge", circle(18f, 18f, 3f), circle(6f, 6f, 3f), "M6 21V9a9 9 0 0 0 9 9") }
+    val CircleX by lazy { icon("circle-x", circle(12f, 12f, 10f), "m15 9-6 6", "m9 9 6 6") }
+    val CircleDot by lazy { icon("circle-dot", circle(12f, 12f, 10f), circle(12f, 12f, 1f)) }
+    val Flag by lazy { icon("flag", "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z", "M4 22v-7") }
 }

@@ -269,7 +269,7 @@ fun SectionLabel(text: String, count: Int? = null, modifier: Modifier = Modifier
     }
 }
 
-enum class Tone { Neutral, Accent, Success, Warning, Danger }
+enum class Tone { Neutral, Accent, Success, Warning, Danger, Merged, Conflict }
 
 /** shadcn Badge in Anton's tones: 20dp pill-ish, tinted fill + border. */
 @Composable
@@ -280,6 +280,8 @@ fun Badge(text: String, tone: Tone = Tone.Neutral, mono: Boolean = false) {
         Tone.Success -> Triple(Anton.SuccessText, Anton.SuccessBg, Anton.SuccessBorder)
         Tone.Warning -> Triple(Anton.WarningText, Anton.WarningBg, Anton.WarningBorder)
         Tone.Danger -> Triple(Anton.DangerText, Anton.DangerBg, Anton.DangerBorder)
+        Tone.Merged -> Triple(Anton.Merged, Anton.MergedBg, Anton.MergedBorder)
+        Tone.Conflict -> Triple(Anton.Conflict, Anton.Conflict.copy(alpha = 0.12f), Anton.Conflict.copy(alpha = 0.3f))
     }
     val shape = RoundedCornerShape(Radius.Inner)
     Box(
@@ -331,7 +333,8 @@ fun AntonButton(
     ) {
         val tint = if (enabled) fg else Anton.TextDisabled
         icon?.let { Icon(it, null, tint = tint, modifier = Modifier.size(size.icon)) }
-        Text(text, style = if (size == ButtonSize.Sm) Type.SmallMedium else Type.BodyMedium, color = tint, maxLines = 1)
+        // Never narrower than its words, so a FlowRow of buttons wraps before it cuts one.
+        Text(text, style = if (size == ButtonSize.Sm) Type.SmallMedium else Type.BodyMedium, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(IntrinsicSize.Max))
     }
 }
 

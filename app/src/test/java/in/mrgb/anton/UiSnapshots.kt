@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,13 +35,11 @@ import `in`.mrgb.anton.ui.components.Badge
 import `in`.mrgb.anton.ui.components.Artifact
 import `in`.mrgb.anton.ui.components.ArtifactPanel
 import `in`.mrgb.anton.ui.components.ChangesPanel
-import `in`.mrgb.anton.ui.components.DiffCard
 import `in`.mrgb.anton.ui.components.FileChip
 import `in`.mrgb.anton.ui.components.SectionLabel
 import `in`.mrgb.anton.ui.components.SelectChip
 import `in`.mrgb.anton.ui.components.Tone
-import `in`.mrgb.anton.ui.components.TodoPanel
-import `in`.mrgb.anton.ui.components.TodoPill
+import `in`.mrgb.anton.ui.components.TodoList
 import `in`.mrgb.anton.ui.components.contentWidth
 import `in`.mrgb.anton.ui.screens.AgentMessage
 import `in`.mrgb.anton.ui.screens.BottomBar
@@ -54,6 +53,22 @@ import `in`.mrgb.anton.ui.screens.TasksScreen
 import `in`.mrgb.anton.ui.screens.TasksTab
 import `in`.mrgb.anton.ui.screens.ThreadScreen
 import `in`.mrgb.anton.ui.theme.Anton
+import `in`.mrgb.anton.data.api.CheckDto
+import `in`.mrgb.anton.data.api.CommitDto
+import `in`.mrgb.anton.data.api.DiscussionDto
+import `in`.mrgb.anton.data.api.FindingDto
+import `in`.mrgb.anton.data.api.PullDto
+import `in`.mrgb.anton.data.api.PullItemDto
+import `in`.mrgb.anton.data.api.RecapEventDto
+import `in`.mrgb.anton.data.api.RecapPeriod
+import `in`.mrgb.anton.ui.screens.FindingActions
+import `in`.mrgb.anton.ui.screens.FindingRows
+import `in`.mrgb.anton.ui.screens.HomeActions
+import `in`.mrgb.anton.ui.screens.HomeScreen
+import `in`.mrgb.anton.ui.screens.MergeConfirm
+import `in`.mrgb.anton.ui.screens.PullScreen
+import `in`.mrgb.anton.ui.screens.PullTab
+import `in`.mrgb.anton.vm.ReviewState
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Rule
@@ -233,17 +248,7 @@ class UiSnapshots {
         TasksScreen(
             sessions = tasks, tab = TasksTab.All, query = "",
             onTab = {}, onQuery = {}, onOpen = {}, onNew = {}, onRefresh = {},
-            tabIndex = 0, onNav = {},
-        )
-    }
-
-    @Test
-    fun tasksScreenSkillsThatShipped() = snap {
-        TasksScreen(
-            sessions = tasks, tab = TasksTab.All, query = "",
-            onTab = {}, onQuery = {}, onOpen = {}, onNew = {}, onRefresh = {},
-            tabIndex = 0, onNav = {},
-            topSkills = listOf(SkillRowDto("tdd", 9, 14), SkillRowDto("frontend-design", 6, 11), SkillRowDto("db-migrations", 3, 4), SkillRowDto("pdf", 1, 3)),
+            tabIndex = 1, onNav = {},
         )
     }
 
@@ -270,13 +275,13 @@ class UiSnapshots {
         TasksScreen(
             sessions = tasks, tab = TasksTab.Running, query = "",
             onTab = {}, onQuery = {}, onOpen = {}, onNew = {}, onRefresh = {},
-            error = "GET /api/mobile/sessions → HTTP 503", tabIndex = 0, onNav = {},
+            error = "GET /api/mobile/sessions → HTTP 503", tabIndex = 1, onNav = {},
         )
     }
 
     @Test
     fun projectsScreen() = snap {
-        ProjectsScreen(spaces = spaces, error = null, onRefresh = {}, onOpen = {}, tabIndex = 1, onNav = {})
+        ProjectsScreen(spaces = spaces, error = null, onRefresh = {}, onOpen = {}, tabIndex = 3, onNav = {})
     }
 
     @Test
@@ -466,15 +471,10 @@ class UiSnapshots {
     }
 
     @Test
-    fun todoPanel() = snap {
-        Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            TodoPanel(todoList, working = true)
-            androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 6.dp))
-            TodoPill(todoList, working = true)
-            androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 18.dp))
-            TodoPanel(todoList.take(3).map { it.copy(status = if (it.status == "pending") "in_progress" else it.status) }, working = false)
-            androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 6.dp))
-            TodoPill(todoList.map { it.copy(status = "completed") }, working = false)
+    fun todoList() = snap {
+        Column(Modifier.fillMaxWidth()) {
+            TodoList(todoList, working = true, modifier = Modifier.background(Anton.Overlay))
+            TodoList(todoList.take(3).map { it.copy(status = if (it.status == "pending") "in_progress" else it.status) }, working = false, modifier = Modifier.padding(top = 12.dp).background(Anton.Overlay))
         }
     }
 
@@ -503,7 +503,7 @@ class UiSnapshots {
             defaultModel = "openai/gpt-6.1-terra",
             onServer = { _, _, _ -> },
             onPush = {}, onPushFinished = {}, onPushTest = {}, onTogglePlanFirst = {},
-            tabIndex = 3, onNav = {},
+            onBack = {},
         )
     }
 
@@ -593,8 +593,117 @@ class UiSnapshots {
             TasksScreen(
                 sessions = tasks, tab = TasksTab.All, query = "",
                 onTab = {}, onQuery = {}, onOpen = {}, onNew = {}, onRefresh = {},
-                tabIndex = 0, onNav = {},
+                tabIndex = 1, onNav = {},
             )
         }
     }
+
+    private fun home(sessions: List<SessionDto>, events: List<RecapEventDto>?) = snap {
+        HomeScreen(
+            sessions = sessions, loaded = true, error = null, placeOf = { it.repo.substringAfterLast('/') },
+            period = RecapPeriod.Week, events = events,
+            topSkills = listOf(SkillRowDto("tdd", 9, 14), SkillRowDto("frontend-design", 6, 11), SkillRowDto("pdf", 1, 3)),
+            actions = HomeActions(), onPeriod = {}, onRefresh = {}, onSettings = {}, onNew = {}, onNav = {},
+        )
+    }
+
+    private val week = listOf(
+        RecapEventDto("1", "merged", "a", "Retry failed webhook deliveries", ago(3)), RecapEventDto("2", "merged", "b", "Move invoices to the new ledger", ago(20)),
+        RecapEventDto("3", "done", "c", "Weekly dependency report", ago(30)), RecapEventDto("4", "question", "d", "Search evaluation set", ago(5)),
+        RecapEventDto("5", "failed", "e", "Nightly import", ago(9)),
+    )
+
+    @Test
+    fun homePlan() = home(
+        listOf(
+            waiting("Cache the project list", ago(6)).copy(planMode = true, plan = "1. Add an ETag to the list route\n2. Keep the last copy on disk\n3. Read it before the first draw\n4. Cover a stale copy with a test"),
+            waiting("Which plan tier should trials land on?", ago(7)).copy(asking = "Trials can land on Team or Pro. Which one?"),
+            waiting("Third", ago(8)),
+            task("Run the ingest benchmarks on the new cluster", "Ramgopalbhat10/anton-v2", createdAt = ago(1), working = true, threadState = "working").copy(lastReply = "Running the third pass; the first two agree."),
+        ),
+        week,
+    )
+
+    private fun narrowLargeText() = paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_6.copy(screenWidth = 945, fontScale = 1.3f))
+
+    @Test
+    fun homePlanNarrowLargeText() { narrowLargeText(); homePlan() }
+
+    @Test
+    fun mergeConfirmNarrowLargeText() { narrowLargeText(); mergeConfirm() }
+
+    @Test
+    fun homeQuestion() = home(listOf(waiting("Trial tier for new accounts", ago(7)).copy(asking = "Trials can land on **Team** or **Pro**. Team hides audit logs; Pro shows them for 14 days. Which one should new accounts get?")), emptyList())
+
+    @Test
+    fun homeChecks() = home(
+        listOf(waiting("Upgrade the payments SDK", ago(2)).copy(prUrl = "https://github.com/a/b/pull/9", pullRequest = PullRequestDto("open", "failed", runs = listOf(CheckRunDto("unit tests", "failed"), CheckRunDto("lint", "passed"))))),
+        null,
+    )
+
+    @Test
+    fun homeEmpty() = home(emptyList(), emptyList())
+
+    @Test
+    fun threadDock() = snap {
+        ThreadScreen(
+            bundle = SessionBundleDto(session = tasks[2].copy(working = true, threadState = "working"), pullRequest = prJson),
+            messages = threadMessages, diffs = diffFiles, models = models, reasoning = null, sending = false,
+            webUrl = "https://code.mrgb.in", todos = todoList, review = review.copy(queue = listOf(4)),
+            onBack = {}, onSend = { _, _ -> }, onAbort = {}, onStop = {}, onModel = { _, _ -> }, onLoadModels = {},
+        )
+    }
+
+    private fun pullScreen(state: ReviewState, tab: PullTab = PullTab.Overview) = snap {
+        PullScreen(state, {}, {}, {}, {}, { _, _ -> }, {}, FindingActions(), tab)
+    }
+
+    @Test fun pullOverview() = pullScreen(review)
+    @Test fun pullReady() = pullScreen(review.copy(pull = pull.copy(checks = pull.checks.filter { it.status == "passed" }, approved = true)))
+    @Test fun pullMergeFailed() = pullScreen(review.copy(mergeError = "GitHub did not merge it: Head branch was modified. Review and try the merge again."))
+    @Test fun pullMerged() = pullScreen(review.copy(pull = pull.copy(state = "merged", mergedBy = "ram", mergedAt = ago(1))))
+    @Test fun pullBugs() = pullScreen(review, PullTab.Bugs)
+    @Test fun pullBugsWorking() = pullScreen(review.copy(session = review.session?.copy(working = true), queue = listOf(4)), PullTab.Bugs)
+    @Test fun pullDiscussion() = pullScreen(review, PullTab.Discussion)
+    @Test fun pullChanges() = pullScreen(review.copy(diff = diffFiles), PullTab.Changes)
+
+    @Test
+    fun mergeConfirm() = snap { Box(Modifier.background(Anton.Overlay).padding(top = 20.dp)) { MergeConfirm(pull, {}) {} } }
+
+    @Test
+    fun findingOpen() = snap {
+        Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+            FindingRows(review.findings, review, FindingActions(), first = "f1")
+            FindingRows(review.findings.drop(1).take(1), review, FindingActions(), first = "f3")
+        }
+    }
 }
+
+private fun ago(hours: Long) = java.time.Instant.now().minusSeconds(hours * 3600 + 60).toString()
+
+private fun waiting(title: String, at: String) = task(title, "Ramgopalbhat10/anton-v2", createdAt = at, threadState = "waiting")
+
+private val pull = PullDto(
+    url = "https://github.com/Ramgopalbhat10/anton-v2/pull/134", number = 134, repo = "Ramgopalbhat10/anton-v2", title = "Retry failed webhook deliveries with backoff",
+    body = "Deliveries that fail are tried again **five times** over an hour.\n\n- Keeps the order of events for one endpoint\n- Drops a delivery after the last try and says so",
+    author = "ram", headBranch = "anton/webhook-retries-0a1b2c", headSha = "a".repeat(40), baseBranch = "main", createdAt = ago(5), additions = 212, deletions = 38, changedFiles = 2, mergeable = true,
+    commits = listOf(CommitDto("4be1c0d2f", "Retry deliveries with backoff"), CommitDto("91aa07ce1", "Cover a delivery that never succeeds")),
+    checks = listOf(CheckDto("lint", "passed", url = "https://x"), CheckDto("unit tests", "failed", "2 of 418 failed", "https://x"), CheckDto("build", "pending", "Running for 3m", "https://x")),
+    discussion = listOf(
+        DiscussionDto("1", "review", "maya", "Close. The backoff needs a cap before this lands.", at = ago(4), verdict = "changes requested"),
+        DiscussionDto("2", "line", "maya", "This grows without a limit.", "src/webhooks/retry.ts", 48, ago(4), outdated = true),
+        DiscussionDto("3", "line", "ram", "Capped at ten minutes.", "src/webhooks/retry.ts", 48, ago(2), replyTo = "2"),
+    ),
+)
+
+private val review = ReviewState(
+    session = SessionDto("s"), number = 134, pull = pull,
+    pulls = listOf(PullItemDto(pull.url, pull.repo, 134, pull.title, "open", current = true)),
+    findings = listOf(
+        FindingDto("f1", "bug-1", 1, severity = "critical", kind = "security", title = "Webhook secret is written to the retry log", body = "`logRetry` prints the whole request, headers included.", exploit = "Anyone who can read logs can sign deliveries.", repro = "npm test -- retry-log", path = "src/webhooks/retry.ts", line = 48),
+        FindingDto("f3", "bug-3", 3, severity = "high", title = "A second worker sends the same delivery twice", body = "Nothing claims the row.", path = "src/webhooks/worker.ts", line = 12, note = "Should a duplicate be dropped or merged?"),
+        FindingDto("f4", "bug-4", 4, severity = "low", title = "Backoff ignores the Retry-After header", body = "The header is never read.", path = "src/webhooks/retry.ts", line = 61),
+        FindingDto("f5", "bug-5", 5, severity = "medium", title = "Dead deliveries stay in the queue", body = "They are never removed.", status = "fixed", resolvedBy = "agent"),
+        FindingDto("f6", "bug-6", 6, kind = "check", title = "Five tries may be too few for a long outage", body = "An hour is short."),
+    ),
+)

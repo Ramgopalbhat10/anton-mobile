@@ -33,9 +33,7 @@ fun SettingsScreen(
     onPushFinished: (Boolean) -> Unit,
     onPushTest: () -> Unit,
     onTogglePlanFirst: (Boolean) -> Unit,
-    tabIndex: Int,
-    onNav: (Int) -> Unit,
-    onNew: () -> Unit = {},
+    onBack: () -> Unit,
     models: List<`in`.mrgb.anton.data.api.ModelDto> = emptyList(),
     onDefaultModel: (String) -> Unit = {},
     onLoadModels: () -> Unit = {},
@@ -44,7 +42,7 @@ fun SettingsScreen(
     var editing by remember { mutableStateOf(false) }
     val host = baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')
     Column(Modifier.fillMaxSize().background(Anton.Panel)) {
-        AppBar("Settings")
+        AppBar("Settings", onBack = onBack)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.contentWidth().fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = Space.Gutter).padding(bottom = 32.dp),
@@ -107,7 +105,6 @@ fun SettingsScreen(
             )
         }
         }
-        BottomBar(tabIndex, onNav, onNew)
     }
     if (picking) {
         ModelPickerSheet(models, defaultModel.orEmpty(), onPick = { id, _ -> onDefaultModel(id); picking = false }, onDismiss = { picking = false })

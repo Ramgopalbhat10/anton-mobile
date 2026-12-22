@@ -78,6 +78,11 @@ fun ThreadScreen(
     onApprovePlan: () -> Unit = {},
     desk: ApprovalDesk = ApprovalDesk(),
     onAuto: Boolean = false,
+    review: `in`.mrgb.anton.vm.ReviewState = `in`.mrgb.anton.vm.ReviewState(),
+    findingActions: FindingActions = FindingActions(),
+    onOpenPull: (url: String?, bugs: Boolean) -> Unit = { _, _ -> },
+    onSendQueue: () -> Unit = {},
+    onClearQueue: () -> Unit = {},
 ) {
     val s = bundle?.session
     var menu by remember { mutableStateOf(false) }
@@ -159,8 +164,7 @@ fun ThreadScreen(
                         else -> AgentMessage(m, parts = row.parts, live = liveReply != null && row.last && (m === liveReply || (liveReply.id.isNotBlank() && m.id == liveReply.id)), durationMs = if (row.last) m.durationMs else null)
                     }
                 }
-                if (diffs.isNotEmpty()) item { DiffCard(diffs) { showDiffs = true } }
-                bundle?.pullRequest?.let { pr -> item { PrCard(pr, s, skills) } }
+                bundle?.pullRequest?.let { pr -> item { PrCard(pr, s, skills) { onOpenPull(it, false) } } }
                 bundle?.waiting?.lastOrNull()?.let { w ->
                     item { QueuedNote(w.text) }
                 }
@@ -179,7 +183,12 @@ fun ThreadScreen(
                 Composer(
                     working = s?.working == true,
                     sending = sending,
-                    todos = if (short) emptyList() else todos,
+                    dock = {
+                        if (!short) ComposerDock(
+                            todos, s?.working == true, diffs, review, findingActions, onChanges = { showDiffs = true },
+                            onAllBugs = s?.prUrl?.let { { onOpenPull(null, true) } }, onSendQueue = onSendQueue, onClearQueue = onClearQueue,
+                        )
+                    },
                     draft = draft,
                     onSend = onSend,
                     onStop = onAbort,
@@ -329,21 +338,14 @@ fun ThreadCard(p: PartDto) {
 
 /** The task's pull request — reply-cards anatomy: icon tile, PR title, branch → base, checks, action. */
 @Composable
-private fun PrCard(pr: kotlinx.serialization.json.JsonObject, s: `in`.mrgb.anton.data.api.SessionDto?, skills: List<`in`.mrgb.anton.data.api.TaskSkillDto> = emptyList()) {
+private fun PrCard(pr: kotlinx.serialization.json.JsonObject, s: `in`.mrgb.anton.data.api.SessionDto?, skills: List<`in`.mrgb.anton.data.api.TaskSkillDto> = emptyList(), onOpen: (String) -> Unit = {}) {
     val url = (pr["url"] as? JsonPrimitive)?.content.orEmpty()
     val state = (pr["state"] as? JsonPrimitive)?.content.orEmpty()
     if (url.isBlank()) return
     val number = Regex("/pull/(\\d+)").find(url)?.groupValues?.get(1) ?: ""
     val prState = s?.pullRequest
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    val open = { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-    val (tone, label) = when (state) {
-        "merged" -> Tone.Success to "Merged"
-        "closed" -> Tone.Danger to "Closed"
-        "draft" -> Tone.Neutral to "Draft"
-        else -> Tone.Accent to "Open"
-    }
-    AntonCard(Modifier.fillMaxWidth()) {
+    val (tone, label) = prTone(state.ifBlank { "open" })
+    AntonCard(Modifier.fillMaxWidth().clickable { onOpen(url) }) {
         Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 Modifier.size(24.dp).clip(RoundedCornerShape(Radius.Control)).background(Anton.SuccessBg).border(1.dp, Anton.SuccessBorder, RoundedCornerShape(Radius.Control)),
@@ -384,7 +386,7 @@ private fun PrCard(pr: kotlinx.serialization.json.JsonObject, s: `in`.mrgb.anton
         }
         PrSkills(skills, Modifier.padding(start = 52.dp, end = 16.dp, bottom = 12.dp))
         Row(Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
-            AntonButton("Open on GitHub", onClick = open, variant = ButtonVariant.Outline, icon = Lucide.Github, modifier = Modifier.fillMaxWidth())
+            AntonButton(if (state == "merged" || state == "closed") "View pull request" else "Review and merge", onClick = { onOpen(url) }, variant = ButtonVariant.Outline, icon = Lucide.GitPullRequest, modifier = Modifier.fillMaxWidth())
         }
     }
 }
@@ -472,17 +474,17 @@ private fun QueuedNote(text: String) {
 @Composable
 internal fun Composer(
     working: Boolean, sending: Boolean,
-    todos: List<TodoDto>,
     onSend: (String, OutgoingDraft) -> Unit, onStop: () -> Unit,
     model: String, reasoning: String?, models: List<ModelDto>,
     onModel: (String, String?) -> Unit, onLoadModels: () -> Unit,
     draft: MessageDraft,
     idlePlaceholder: String = "Reply to Anton",
     writer: String? = null,
+    dock: @Composable () -> Unit = {},
 ) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-    Column(Modifier.contentWidth().padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 12.dp)) {
-        TodoPill(todos, working, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 6.dp))
+    Column(Modifier.contentWidth().padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(-DockTuck)) {
+        dock()
         AntonComposer(
             placeholder = if (working) "Add to what the agent is doing" else idlePlaceholder,
             working = working, sending = sending,

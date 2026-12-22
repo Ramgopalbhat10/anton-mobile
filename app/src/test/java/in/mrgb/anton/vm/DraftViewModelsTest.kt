@@ -4,8 +4,9 @@ import androidx.lifecycle.viewModelScope
 import `in`.mrgb.anton.data.TaskAttachmentServer
 import `in`.mrgb.anton.data.api.PendingUpload
 import `in`.mrgb.anton.ui.components.DraftImage
+import kotlinx.coroutines.job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -40,7 +41,7 @@ class DraftViewModelsTest {
                     draft.edit("Choose A")
                     vm.answer("Choose A").join()
                     assertEquals("Choose A", draft.text)
-                } finally { vm.viewModelScope.cancel() }
+                } finally { vm.viewModelScope.coroutineContext.job.cancelAndJoin() }
             }
         } finally { Dispatchers.resetMain() }
     }
@@ -70,7 +71,7 @@ class DraftViewModelsTest {
                     first.edit("Choose A")
                     vm.answerCoordinator("first", "Choose A").join()
                     assertEquals("Choose A", first.text)
-                } finally { vm.viewModelScope.cancel() }
+                } finally { vm.viewModelScope.coroutineContext.job.cancelAndJoin() }
             }
         } finally { Dispatchers.resetMain() }
     }

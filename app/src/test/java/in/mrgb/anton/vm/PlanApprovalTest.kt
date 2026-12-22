@@ -3,9 +3,10 @@ package `in`.mrgb.anton.vm
 import androidx.lifecycle.viewModelScope
 import `in`.mrgb.anton.data.TaskAttachmentServer
 import `in`.mrgb.anton.data.api.PLAN_APPROVED
+import kotlinx.coroutines.job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -31,7 +32,7 @@ class PlanApprovalTest {
                     val writes = server.requests.filter { it.method == "PATCH" || (it.method == "POST" && it.path!!.startsWith("/api/agents/")) }
                     assertEquals(listOf("PATCH", "POST", "POST"), writes.map { it.method })
                     assertEquals(PLAN_APPROVED, server.admissions.last()["body"]!!.jsonPrimitive.content)
-                } finally { vm.viewModelScope.cancel() }
+                } finally { vm.viewModelScope.coroutineContext.job.cancelAndJoin() }
             }
         } finally { Dispatchers.resetMain() }
     }
