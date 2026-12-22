@@ -63,18 +63,21 @@ object Transcript {
             type == "text" -> p["text"].str()?.takeIf { it.isNotBlank() }?.let { PartDto(type = "text", text = it) }
             type == "reasoning" -> PartDto(type = "reasoning", text = p["text"].str().orEmpty(), state = p["state"].str())
             type == "dynamic-tool" || type.startsWith("tool-") -> {
-                val name = p["toolName"].str() ?: type.removePrefix("tool-")
+                val called = p["toolName"].str() ?: type.removePrefix("tool-")
+                val inner = innerCall(called, input)
+                val name = inner?.first ?: called
+                val args = if (inner != null) inner.second else input
                 val state = p["state"].str()
                 when {
                     // The web keeps the todo list in its own pill, not the transcript.
                     name == "update_todos" -> null
-                    name == "ask" && state != "output-error" -> askOf(input, p["toolCallId"].str())
+                    name == "ask" && state != "output-error" -> askOf(args, p["toolCallId"].str())
                     else -> PartDto(
                         type = "tool",
                         name = name,
                         state = state,
                         title = p["title"].str(),
-                        input = input,
+                        input = args,
                         output = p["output"],
                         toolCallId = p["toolCallId"].str(),
                         errorText = p["errorText"].str(),
@@ -94,6 +97,14 @@ object Transcript {
             (input as? JsonObject)?.get("question") != null -> askOf(input, null)
             else -> PartDto(type = "raw", hint = type.ifBlank { "unknown" }, text = p["text"].str())
         }
+    }
+
+    /** The tool a `call_tool` step ran and its arguments (anton-v2 src/core/deferred-calls.ts); null for any other call. */
+    private fun innerCall(tool: String, input: JsonElement?): Pair<String, JsonElement>? {
+        if (tool != "call_tool") return null
+        val call = input as? JsonObject ?: return null
+        val name = call["name"].str()?.ifBlank { null } ?: return null
+        return name to (call["arguments"] as? JsonObject ?: JsonObject(emptyMap()))
     }
 
     /** The ask tool's input: a question, its options ({label, detail}) and the index it recommends. */
