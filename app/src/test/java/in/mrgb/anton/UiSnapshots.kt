@@ -624,6 +624,14 @@ class UiSnapshots {
         week,
     )
 
+    private fun narrowLargeText() = paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_6.copy(screenWidth = 945, fontScale = 1.3f))
+
+    @Test
+    fun homePlanNarrowLargeText() { narrowLargeText(); homePlan() }
+
+    @Test
+    fun mergeConfirmNarrowLargeText() { narrowLargeText(); mergeConfirm() }
+
     @Test
     fun homeQuestion() = home(listOf(waiting("Trial tier for new accounts", ago(7)).copy(asking = "Trials can land on **Team** or **Pro**. Team hides audit logs; Pro shows them for 14 days. Which one should new accounts get?")), emptyList())
 

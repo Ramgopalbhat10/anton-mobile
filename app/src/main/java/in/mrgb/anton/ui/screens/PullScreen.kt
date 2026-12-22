@@ -354,6 +354,7 @@ private fun FixBar(count: Int, state: ReviewState, onFix: () -> Unit) {
 }
 
 /** A merge cannot be undone, so it is confirmed with its method in sight. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MergeConfirm(pull: PullDto, onCancel: () -> Unit, onMerge: (String) -> Unit) {
     var method by remember { mutableStateOf("squash") }
@@ -375,9 +376,9 @@ fun MergeConfirm(pull: PullDto, onCancel: () -> Unit, onMerge: (String) -> Unit)
         val running = pull.checks.count { it.status == "pending" }
         if (failed > 0) ErrorNotice(if (failed == 1) "1 check is failing." else "$failed checks are failing.")
         else if (running > 0) Text(if (running == 1) "1 check is still running." else "$running checks are still running.", style = Type.Small, color = Anton.WarningText)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AntonButton("Cancel", onCancel, Modifier.weight(1f), variant = ButtonVariant.Outline, size = ButtonSize.Lg)
-            AntonButton(when (method) { "squash" -> "Squash and merge"; "rebase" -> "Rebase and merge"; else -> "Merge" }, { onMerge(method) }, Modifier.weight(1.6f), size = ButtonSize.Lg)
+            AntonButton(when (method) { "squash" -> "Squash and merge"; "rebase" -> "Rebase and merge"; else -> "Merge" }, { onMerge(method) }, Modifier.weight(2.2f), size = ButtonSize.Lg)
         }
     }
 }

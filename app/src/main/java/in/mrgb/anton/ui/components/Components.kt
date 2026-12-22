@@ -333,7 +333,8 @@ fun AntonButton(
     ) {
         val tint = if (enabled) fg else Anton.TextDisabled
         icon?.let { Icon(it, null, tint = tint, modifier = Modifier.size(size.icon)) }
-        Text(text, style = if (size == ButtonSize.Sm) Type.SmallMedium else Type.BodyMedium, color = tint, maxLines = 1)
+        // Never narrower than its words, so a FlowRow of buttons wraps before it cuts one.
+        Text(text, style = if (size == ButtonSize.Sm) Type.SmallMedium else Type.BodyMedium, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(IntrinsicSize.Max))
     }
 }
 

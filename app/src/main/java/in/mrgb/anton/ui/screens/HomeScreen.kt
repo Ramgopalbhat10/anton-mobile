@@ -177,6 +177,7 @@ private fun YourTurn(tasks: List<SessionDto>, placeOf: (SessionDto) -> String, a
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TurnCard(task: SessionDto, place: String, actions: HomeActions) {
     val turn = task.turn()
@@ -197,16 +198,16 @@ private fun TurnCard(task: SessionDto, place: String, actions: HomeActions) {
             TurnBody(task, turn)
             if (answering) {
                 AntonInput(draft, { draft = it }, Modifier.fillMaxWidth(), placeholder = "Type your answer", singleLine = false)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AntonButton("Cancel", { answering = false }, Modifier.weight(1f), variant = ButtonVariant.Outline)
-                    AntonButton("Send and open", { actions.answer(task, draft.trim()) }, Modifier.weight(1f), enabled = draft.isNotBlank())
+                    AntonButton("Send and open", { actions.answer(task, draft.trim()) }, Modifier.weight(1.5f), enabled = draft.isNotBlank())
                 }
-            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val paired = turn == Turn.Question || turn == Turn.Plan || turn == Turn.Checks
                 AntonButton(look.open, { actions.open(task) }, Modifier.weight(1f), variant = if (paired) ButtonVariant.Outline else ButtonVariant.Primary)
                 when (turn) {
                     Turn.Question -> AntonButton("Answer", { answering = true }, Modifier.weight(1f))
-                    Turn.Plan -> AntonButton("Approve and build", { actions.approve(task) }, Modifier.weight(1.3f))
+                    Turn.Plan -> AntonButton("Approve and build", { actions.approve(task) }, Modifier.weight(1.5f))
                     Turn.Checks -> AntonButton("See checks", { actions.checks(task) }, Modifier.weight(1f))
                     else -> Unit
                 }

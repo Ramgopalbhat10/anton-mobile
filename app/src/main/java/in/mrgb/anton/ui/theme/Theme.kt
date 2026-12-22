@@ -289,16 +289,23 @@ object PressHighlight : IndicationNodeFactory {
     }
 }
 
+/**
+ * A sheet opens its own window and takes its status bar's icon colors from the system theme; Anton is always dark.
+ * Each window reads the system's configuration afresh, so a sheet opened from a sheet needs this again.
+ */
 @Composable
-fun AntonTheme(content: @Composable () -> Unit) {
-    // Sheets open their own window and take its icon colors from the system theme; Anton is always dark.
+fun AlwaysDark(content: @Composable () -> Unit) {
     val system = LocalConfiguration.current
     val dark = remember(system) {
         Configuration(system).apply { uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or Configuration.UI_MODE_NIGHT_YES }
     }
+    CompositionLocalProvider(LocalConfiguration provides dark, content = content)
+}
+
+@Composable
+fun AntonTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, typography = typography) {
         CompositionLocalProvider(
-            LocalConfiguration provides dark,
             LocalIndication provides PressHighlight,
             LocalTextSelectionColors provides TextSelectionColors(Anton.Accent, Anton.Accent.copy(alpha = 0.3f)),
             content = content,

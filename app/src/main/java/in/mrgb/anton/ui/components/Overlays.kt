@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import `in`.mrgb.anton.ui.theme.AlwaysDark
 import `in`.mrgb.anton.ui.theme.Anton
 import `in`.mrgb.anton.ui.theme.Lucide
 import `in`.mrgb.anton.ui.theme.Radius
@@ -264,27 +265,29 @@ fun AntonSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(topStart = Radius.Dialog, topEnd = Radius.Dialog)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = shape,
-        containerColor = Anton.Overlay,
-        contentColor = Anton.TextPrimary,
-        tonalElevation = 0.dp,
-        scrimColor = Color.Black.copy(alpha = 0.5f),
-        modifier = Modifier.border(1.dp, Anton.BorderSubtle, shape),
-        dragHandle = {
-            Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(Anton.N500))
-        },
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            if (title != null) {
-                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp)) {
-                    Text(title, style = Type.Heading, color = Anton.TextPrimary)
-                    subtitle?.let { Text(it, style = Type.Meta, color = Anton.TextTertiary, modifier = Modifier.padding(top = 4.dp)) }
+    AlwaysDark {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = shape,
+            containerColor = Anton.Overlay,
+            contentColor = Anton.TextPrimary,
+            tonalElevation = 0.dp,
+            scrimColor = Color.Black.copy(alpha = 0.5f),
+            modifier = Modifier.border(1.dp, Anton.BorderSubtle, shape),
+            dragHandle = {
+                Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(width = 36.dp, height = 4.dp).clip(CircleShape).background(Anton.N500))
+            },
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                if (title != null) {
+                    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp)) {
+                        Text(title, style = Type.Heading, color = Anton.TextPrimary)
+                        subtitle?.let { Text(it, style = Type.Meta, color = Anton.TextTertiary, modifier = Modifier.padding(top = 4.dp)) }
+                    }
                 }
+                content()
             }
-            content()
         }
     }
 }
