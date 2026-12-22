@@ -47,7 +47,7 @@ import `in`.mrgb.anton.vm.*
 private sealed class Screen {
     data object Tasks : Screen()
     data object Projects : Screen()
-    data object Activity : Screen()
+    data object Inbox : Screen()
     data object Settings : Screen()
     data class Thread(val id: String, val review: Boolean = false) : Screen()
     data class Incognito(val id: String) : Screen()
@@ -83,7 +83,7 @@ private fun App() {
     val tabIndex = when (screen) {
         is Screen.Tasks -> 0
         is Screen.Projects, is Screen.Project, is Screen.Coordinator -> 1
-        is Screen.Activity -> 2
+        is Screen.Inbox -> 2
         is Screen.Settings -> 3
         is Screen.Thread, is Screen.Incognito -> 0
     }
@@ -94,7 +94,7 @@ private fun App() {
             when (it) {
                 0 -> Screen.Tasks
                 1 -> Screen.Projects
-                2 -> Screen.Activity
+                2 -> Screen.Inbox
                 else -> Screen.Settings
             }
         )
@@ -103,10 +103,12 @@ private fun App() {
     val taskActions = viewModel<TaskActionsViewModel>(factory = factory { TaskActionsViewModel(app.repository) })
     val hidden = taskActions.hidden.collectAsState().value
     val actionError = taskActions.error.collectAsState().value
+    val inboxVm = viewModel<InboxViewModel>(factory = factory { InboxViewModel(app.repository) })
+    val unread = inboxVm.inbox.collectAsState().value.unread.loud > 0
     var menuTask by remember { mutableStateOf<`in`.mrgb.anton.data.api.SessionDto?>(null) }
     val auto = app.repository.auto.collectAsState().value
     // Pixel-class gesture nav + camera cutout: keep headers/FAB/tab bar inside the safe area.
-    CompositionLocalProvider(LocalTaskMenu provides { taskActions.loadSpaces(); menuTask = it }) {
+    CompositionLocalProvider(LocalTaskMenu provides { taskActions.loadSpaces(); menuTask = it }, LocalInboxUnread provides unread) {
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
     when (val s = screen) {
         is Screen.Tasks -> {
@@ -181,6 +183,7 @@ private fun App() {
         }
         is Screen.Thread -> {
             val vm = threadVm(app, s.id)
+            LaunchedEffect(s.id, unread) { inboxVm.markTaskRead(s.id) }
             val cfg = app.store.config.collectAsState(initial = null).value
             CompositionLocalProvider(LocalAuto provides auto) { ThreadScreen(
                 bundle = vm.bundle.collectAsState().value,
@@ -230,12 +233,24 @@ private fun App() {
                 onClose = vm::close,
             )
         }
-        is Screen.Activity -> {
-            val vm = tasksVm(app)
-            ActivityScreen(
-                sessions = vm.sessions.collectAsState().value,
-                onRefresh = vm::refresh,
-                onOpen = { push(Screen.Thread(it)) },
+        is Screen.Inbox -> {
+            val tasks = tasksVm(app).sessions.collectAsState().value
+            LaunchedEffect(Unit) { taskActions.loadSpaces() }
+            val spaces = taskActions.spaces.collectAsState().value
+            InboxScreen(
+                inbox = inboxVm.inbox.collectAsState().value,
+                loaded = inboxVm.loaded.collectAsState().value,
+                error = inboxVm.error.collectAsState().value,
+                placeOf = { n ->
+                    if (n.spaceId != null) spaces.firstOrNull { it.id == n.spaceId }?.name ?: "Project"
+                    else tasks.firstOrNull { it.id == n.sessionId }?.let { it.repo.substringAfterLast('/').ifBlank { "Chat" } } ?: "Task"
+                },
+                onRefresh = { inboxVm.refresh() },
+                onOpen = { n ->
+                    inboxVm.markRead(n)
+                    if (n.answerable) inboxVm.openAnswer(n) else n.sessionId?.let { push(Screen.Thread(it)) }
+                },
+                onReadAll = { inboxVm.markAllRead() },
                 tabIndex = tabIndex, onNav = nav, onNew = { newTask = true },
             )
         }
@@ -262,6 +277,14 @@ private fun App() {
         Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = 76.dp).clickable { taskActions.error.value = null }) { ErrorNotice(text) }
     }
     }
+    }
+
+    inboxVm.open.collectAsState().value?.let { answer ->
+        InboxAnswerSheet(
+            answer, onAnswer = { inboxVm.answer(it) }, onApprove = { inboxVm.approve() },
+            onOpenTask = { inboxVm.closeAnswer(); answer.notice.sessionId?.let { push(Screen.Thread(it)) } },
+            onDismiss = { inboxVm.closeAnswer() },
+        )
     }
 
     menuTask?.let { task ->
@@ -305,32 +328,6 @@ private fun App() {
                 onDismiss = { newTask = false },
             ) }
         }
-    }
-}
-
-/** Activity: every session, most recently touched first — same row anatomy as Tasks. */
-@Composable
-private fun ActivityScreen(
-    sessions: List<`in`.mrgb.anton.data.api.SessionDto>,
-    onRefresh: () -> Unit,
-    onOpen: (String) -> Unit,
-    tabIndex: Int,
-    onNav: (Int) -> Unit,
-    onNew: () -> Unit = {},
-) {
-    Column(Modifier.fillMaxSize().background(Anton.Panel)) {
-        AppBar("Activity")
-        val recent = sessions.sortedByDescending { it.resolvedAt ?: it.pinnedAt ?: it.createdAt }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            AntonRefreshBox(onRefresh, Modifier.contentWidth().fillMaxHeight()) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    item { SectionLabel("Recent", recent.size, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)) }
-                    items(recent.take(40), key = { it.id }) { s -> TaskRow(s, onOpen) }
-                    if (recent.isEmpty()) item { EmptyState(`in`.mrgb.anton.ui.theme.Lucide.History, "No activity yet", "Tasks you start show up here.") }
-                }
-            }
-        }
-        BottomBar(tabIndex, onNav, onNew)
     }
 }
 

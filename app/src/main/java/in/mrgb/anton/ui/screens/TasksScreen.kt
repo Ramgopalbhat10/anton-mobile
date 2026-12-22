@@ -34,6 +34,9 @@ import `in`.mrgb.anton.ui.theme.Radius
 import `in`.mrgb.anton.ui.theme.Space
 import `in`.mrgb.anton.ui.theme.Type
 
+/** Whether the Inbox has something unread, for the bar's dot on every tab. */
+val LocalInboxUnread = staticCompositionLocalOf { false }
+
 enum class TasksTab(val label: String) { All("All"), Running("Running"), NeedsYou("Needs you"), Done("Done") }
 
 fun SessionDto.glyph() = glyphKindOf(threadState, status, status == "error" || (threadState == "waiting" && errorMessage != null))
@@ -267,7 +270,7 @@ private fun Fact(icon: ImageVector?, text: String, mono: Boolean = false, modifi
 @Composable
 fun BottomBar(selected: Int, onNav: (Int) -> Unit, onNew: () -> Unit = {}) {
     val left = listOf(Triple("Tasks", Lucide.ListTodo, 0), Triple("Projects", Lucide.Folder, 1))
-    val right = listOf(Triple("Activity", Lucide.History, 2), Triple("Settings", Lucide.Settings, 3))
+    val right = listOf(Triple("Inbox", Lucide.Inbox, 2), Triple("Settings", Lucide.Settings, 3))
     Row(
         Modifier.fillMaxWidth().background(Anton.Panel).hairlineTop().padding(start = 6.dp, top = 4.dp, end = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -280,18 +283,22 @@ fun BottomBar(selected: Int, onNav: (Int) -> Unit, onNew: () -> Unit = {}) {
             contentAlignment = Alignment.Center,
         ) { Icon(Lucide.Plus, "New task", tint = Anton.AccentFg, modifier = Modifier.size(22.dp)) }
         Spacer(Modifier.weight(1f))
-        right.forEach { (label, icon, i) -> BarItem(label, icon, i == selected) { onNav(i) } }
+        val unread = LocalInboxUnread.current
+        right.forEach { (label, icon, i) -> BarItem(label, icon, i == selected, dot = i == 2 && unread) { onNav(i) } }
     }
 }
 
 @Composable
-private fun BarItem(label: String, icon: ImageVector, on: Boolean, onClick: () -> Unit) {
+private fun BarItem(label: String, icon: ImageVector, on: Boolean, dot: Boolean = false, onClick: () -> Unit) {
     Column(
         Modifier.width(64.dp).height(48.dp).clip(RoundedCornerShape(Radius.Control)).clickable(role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, null, tint = if (on) Anton.TextPrimary else Anton.TextTertiary, modifier = Modifier.size(20.dp))
+        Box {
+            Icon(icon, if (dot) "Unread" else null, tint = if (on) Anton.TextPrimary else Anton.TextTertiary, modifier = Modifier.size(20.dp))
+            if (dot) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-1).dp).size(7.dp).clip(CircleShape).background(Anton.Accent))
+        }
         Text(label, style = Type.Micro, color = if (on) Anton.TextPrimary else Anton.TextTertiary, maxLines = 1)
     }
 }

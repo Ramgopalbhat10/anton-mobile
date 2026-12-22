@@ -376,7 +376,7 @@ private fun InitialTile(name: String, size: androidx.compose.ui.unit.Dp) {
 }
 
 @Composable
-private fun Pill(label: String, count: Int?, on: Boolean, icon: ImageVector? = null, check: Boolean = false, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+internal fun Pill(label: String, count: Int?, on: Boolean, icon: ImageVector? = null, check: Boolean = false, leading: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(Radius.Control)
     Row(
         Modifier.height(32.dp).clip(shape)
