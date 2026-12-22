@@ -72,6 +72,8 @@ object Transcript {
                     // The web keeps the todo list in its own pill, not the transcript.
                     name == "update_todos" -> null
                     name == "ask" && state != "output-error" -> askOf(args, p["toolCallId"].str())
+                    approvalIdOf(p["output"]) != null ->
+                        PartDto(type = "approval", name = name, path = approvalIdOf(p["output"]), state = state, toolCallId = p["toolCallId"].str())
                     name == "propose_plan" && state != "output-error" ->
                         PartDto(type = "plan", text = args.field("plan"), state = state, toolCallId = p["toolCallId"].str())
                     else -> PartDto(

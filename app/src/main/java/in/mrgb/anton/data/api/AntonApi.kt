@@ -166,6 +166,16 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
 
     suspend fun sessionJoins(id: String): List<JoinDto> = get<JoinsResponse>("/api/sessions/$id/joins").joins
 
+    suspend fun toolApprovals(id: String) = get<ToolApprovalsResponse>("/api/sessions/$id/tool-approvals").approvals
+
+    suspend fun mailApprovals(id: String) = get<MailApprovalsResponse>("/api/sessions/$id/mail").approvals
+
+    suspend fun decideTool(id: String, approval: String, run: Boolean) =
+        post<ToolApprovalDto>("/api/sessions/$id/tool-approvals/$approval", """{"run":$run}""")
+
+    suspend fun decideMail(id: String, approval: String, send: Boolean) =
+        post<MailApprovalDto>("/api/sessions/$id/mail/$approval", """{"send":$send}""")
+
     /** The agent's todo list for the task — the list the web's composer pill shows. */
     suspend fun sessionTodos(id: String): List<TodoDto> = get<TodosResponse>("/api/sessions/$id/todos").list?.todos.orEmpty()
 

@@ -134,6 +134,7 @@ object Lucide {
     val LayoutPanelTop by lazy { icon("layout-panel-top", rect(3f, 3f, 18f, 7f, 1f), rect(3f, 14f, 7f, 7f, 1f), rect(14f, 14f, 7f, 7f, 1f)) }
     val ImagePlus by lazy { icon("image-plus", "M16 5h6", "M19 2v6", "M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5", "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21", circle(9f, 9f, 2f)) }
     val Lightbulb by lazy { icon("lightbulb", "M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5", "M9 18h6", "M10 22h4") }
+    val Send by lazy { icon("send", "M22 2 15 22l-4-9-9-4Z", "M22 2 11 13") }
     val AppWindow by lazy { icon("app-window", rect(2f, 4f, 20f, 16f, 2f), "M10 4v4", "M2 8h20", "M6 4v4") }
     val Plug by lazy { icon("plug", "M12 22v-5", "M9 8V2", "M15 8V2", "M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z") }
     val Wrench by lazy { icon("wrench", "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z") }
