@@ -166,6 +166,26 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
 
     suspend fun sessionJoins(id: String): List<JoinDto> = get<JoinsResponse>("/api/sessions/$id/joins").joins
 
+    suspend fun inbox() = get<InboxDto>("/api/notifications")
+
+    /** Marks rows read by id, by task, or all of them; answers with the Inbox as it is then. */
+    suspend fun markRead(ids: List<String>? = null, sessionId: String? = null, all: Boolean = false) =
+        post<InboxDto>("/api/notifications/read", kotlinx.serialization.json.buildJsonObject {
+            ids?.let { list -> put("ids", kotlinx.serialization.json.JsonArray(list.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
+            sessionId?.let { put("sessionId", kotlinx.serialization.json.JsonPrimitive(it)) }
+            if (all) put("all", kotlinx.serialization.json.JsonPrimitive(true))
+        }.toString())
+
+    /** Refused with 409 once the task no longer waits on what the row shows. */
+    suspend fun answerNotice(id: String, text: String) = post<InboxDto>(
+        "/api/notifications/$id/answer", JsonObject(mapOf("text" to kotlinx.serialization.json.JsonPrimitive(text))).toString(),
+    )
+
+    suspend fun approveNotice(id: String, plan: String) = post<InboxDto>(
+        "/api/notifications/$id/answer",
+        JsonObject(mapOf("approve" to kotlinx.serialization.json.JsonPrimitive(true), "plan" to kotlinx.serialization.json.JsonPrimitive(plan))).toString(),
+    )
+
     suspend fun toolApprovals(id: String) = get<ToolApprovalsResponse>("/api/sessions/$id/tool-approvals").approvals
 
     suspend fun mailApprovals(id: String) = get<MailApprovalsResponse>("/api/sessions/$id/mail").approvals
