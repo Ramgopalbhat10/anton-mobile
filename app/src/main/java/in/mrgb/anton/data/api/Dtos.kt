@@ -5,6 +5,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
+/** The message that approves a proposed plan (anton-v2 src/core/plan-approval.ts). */
+const val PLAN_APPROVED = "Your plan is approved. Go ahead and build it."
+
 /** Trimmed session row served by GET /api/mobile/sessions. */
 @Serializable
 data class SessionDto(
@@ -33,7 +36,9 @@ data class SessionDto(
     val createdAt: String = "",
     val pinnedAt: String? = null,
     val resolvedAt: String? = null,
-)
+) {
+    val planReady: Boolean get() = planMode && !working && !plan.isNullOrBlank()
+}
 
 @Serializable
 data class UsageDto(val inputTokens: Long = 0, val outputTokens: Long = 0, val cost: Double = 0.0)

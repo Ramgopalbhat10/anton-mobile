@@ -73,6 +73,8 @@ fun ThreadScreen(
     initialShowDiffs: Boolean = false,
     older: `in`.mrgb.anton.data.api.ConversationWindow.Older = `in`.mrgb.anton.data.api.ConversationWindow.Older(),
     onLoadOlder: () -> Unit = {},
+    approval: `in`.mrgb.anton.vm.ThreadViewModel.Approval? = null,
+    onApprovePlan: () -> Unit = {},
 ) {
     val s = bundle?.session
     var menu by remember { mutableStateOf(false) }
@@ -160,7 +162,10 @@ fun ThreadScreen(
             EarlierMessages(listState, older, rowKeys, onLoadOlder)
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.contentWidth()) {
+            Column(Modifier.contentWidth()) {
+                if (s?.planReady == true || approval != null) {
+                    ApproveBar(approval?.sending == true, approval?.error, onApprovePlan, Modifier.padding(horizontal = 14.dp).padding(top = 8.dp))
+                }
                 Composer(
                     working = s?.working == true,
                     sending = sending,
@@ -269,6 +274,7 @@ private fun PartView(p: PartDto) {
     when (p.type) {
         "text" -> Markdown(p.text.orEmpty(), colors = mdColors(), typography = mdType(), padding = mdPadding())
         "ask" -> AskCard(p)
+        "plan" -> PlanCard(p) { Markdown(it, colors = mdColors(), typography = mdType(), padding = mdPadding()) }
         "thread" -> ThreadCard(p)
         "file" -> (p.title ?: p.path)?.let { name ->
             val image = p.mediaType?.startsWith("image/") == true && !p.url.isNullOrBlank()

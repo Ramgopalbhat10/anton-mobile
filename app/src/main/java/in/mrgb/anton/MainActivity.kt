@@ -194,6 +194,8 @@ private fun App() {
                 onLoadModels = vm::loadModels,
                 older = vm.older.collectAsState().value,
                 onLoadOlder = { vm.loadOlder() },
+                approval = vm.approval.collectAsState().value,
+                onApprovePlan = { vm.approvePlan() },
             )
         }
         is Screen.Incognito -> {

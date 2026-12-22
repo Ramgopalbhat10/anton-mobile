@@ -72,6 +72,8 @@ object Transcript {
                     // The web keeps the todo list in its own pill, not the transcript.
                     name == "update_todos" -> null
                     name == "ask" && state != "output-error" -> askOf(args, p["toolCallId"].str())
+                    name == "propose_plan" && state != "output-error" ->
+                        PartDto(type = "plan", text = args.field("plan"), state = state, toolCallId = p["toolCallId"].str())
                     else -> PartDto(
                         type = "tool",
                         name = name,
@@ -120,13 +122,13 @@ object Transcript {
         return PartDto(type = "ask", question = o?.get("question").str().orEmpty(), options = options, recommended = o?.get("recommended"), toolCallId = id)
     }
 
-    /** A question is answered by the next thing you sent after it. */
+    /** A question or plan is answered by the next thing you sent after it. */
     private fun withAnswers(messages: List<MessageDto>): List<MessageDto> = messages.mapIndexed { i, m ->
-        if (m.parts.none { it.type == "ask" }) return@mapIndexed m
+        if (m.parts.none { it.type == "ask" || it.type == "plan" }) return@mapIndexed m
         val reply = messages.drop(i + 1).firstOrNull { it.role == "user" }
             ?.parts?.firstOrNull { it.type == "text" }?.text?.let { Attachments.split(it).text }
             ?: return@mapIndexed m
-        m.copy(parts = m.parts.map { if (it.type == "ask" && (it.answer == null || it.answer is JsonNull)) it.copy(answer = JsonPrimitive(reply)) else it })
+        m.copy(parts = m.parts.map { if ((it.type == "ask" || it.type == "plan") && (it.answer == null || it.answer is JsonNull)) it.copy(answer = JsonPrimitive(reply)) else it })
     }
 
     /** Only complete report envelopes are news; ordinary text and partial streams stay intact. */

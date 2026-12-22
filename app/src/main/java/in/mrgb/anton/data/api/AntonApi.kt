@@ -273,11 +273,12 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
     suspend fun resumeSession(id: String) = post<JsonObject>("/api/sessions/$id/resume")
 
     /** [reasoning] is sent only with [setReasoning]: null there means the model's default. */
-    suspend fun updateSession(id: String, model: String? = null, resolved: Boolean? = null, reasoning: String? = null, setReasoning: Boolean = false): SessionDto =
+    suspend fun updateSession(id: String, model: String? = null, resolved: Boolean? = null, reasoning: String? = null, setReasoning: Boolean = false, planMode: Boolean? = null): SessionDto =
         withContext(Dispatchers.IO) {
             val bodyJson = kotlinx.serialization.json.buildJsonObject {
                 model?.let { put("model", kotlinx.serialization.json.JsonPrimitive(it)) }
                 if (setReasoning) put("reasoning", reasoning?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+                planMode?.let { put("planMode", kotlinx.serialization.json.JsonPrimitive(it)) }
                 resolved?.let { put("resolved", kotlinx.serialization.json.JsonPrimitive(it)) }
             }.toString()
             val req = Request.Builder().url(url("/api/sessions/$id")).withAuth()

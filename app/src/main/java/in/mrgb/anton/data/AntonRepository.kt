@@ -164,6 +164,8 @@ class AntonRepository(val api: AntonApi, changeEvents: Flow<EventsStream.Event.C
 
     suspend fun resume(id: String) = api.resumeSession(id)
 
+    suspend fun leavePlanMode(id: String) = api.updateSession(id, planMode = false)
+
     suspend fun setModel(id: String, model: String, reasoning: String?) =
         api.updateSession(id, model = model, reasoning = reasoning, setReasoning = true)
 

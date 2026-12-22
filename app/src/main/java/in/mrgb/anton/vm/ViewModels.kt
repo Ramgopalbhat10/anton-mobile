@@ -180,6 +180,29 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
         if (draft.deliver(text, outgoing, consumeDraft) { body, files -> repo.send(sessionId, body, files, draft.uploads) }) refresh()
     }
 
+    data class Approval(val sending: Boolean = false, val error: String? = null)
+    /** Set from the press until the agent has the approval: leaving plan mode clears the server's plan, so a failed send is retried from here. */
+    private val _approval = MutableStateFlow<Approval?>(null)
+    val approval = _approval.asStateFlow()
+    private var leftPlanMode = false
+
+    /** Plan mode goes off first, so the agent has its full tools for the message that follows. */
+    fun approvePlan() = viewModelScope.launch {
+        if (_approval.value?.sending == true) return@launch
+        _approval.value = Approval(sending = true)
+        try {
+            if (!leftPlanMode) { repo.leavePlanMode(sessionId); leftPlanMode = true }
+            repo.send(sessionId, PLAN_APPROVED)
+            leftPlanMode = false
+            _approval.value = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _approval.value = Approval(error = "Couldn't approve the plan. Try again.")
+        }
+        refresh()
+    }
+
     fun abort() = viewModelScope.launch {
         runCatching { repo.abort(sessionId) }.onFailure { error.value = it.message }
         refresh()
