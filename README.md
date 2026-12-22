@@ -17,7 +17,8 @@ The UI mirrors the web app's shadcn components without pulling in a UI library (
 - **Thread** — user bubbles, markdown replies, collapsed step trace, inline ask/plan cards, composer whose send button becomes Stop while the sandbox is live.
 - **New task** — bottom sheet: repo, branch, prompt, model, Plan-first.
 - **Project** — coordinator card + threads in the same row anatomy.
-- **Settings** — server URL, Cloudflare Access service-token pair, notification toggles, defaults.
+- **Inbox** — questions, plans, approvals and finished work by day; answers, approvals and Run/Send in place.
+- **Settings** — server URL, Cloudflare Access service-token pair, notifications, default model, Plan first.
 
 Deliberately out of scope on mobile: terminal, live browser/computer, editor pane, automations editor, connectors/subscriptions/plugins.
 
@@ -31,7 +32,7 @@ The app reads through `GET /api/mobile/*` on anton-v2 (branch `devin/mobile-api-
 | `GET /api/mobile/sessions/:id` | Session + waiting + subagent runs + PR + now, one call |
 | `GET /api/mobile/sessions/:id/messages` | Transcript normalized from the flue agent router |
 | `GET /api/mobile/spaces[/:id]` | Projects and their threads |
-| `GET /api/mobile/models` | Model picker data |
+| `GET /api/models` | Model picker data, which models are turned on, and Auto's roles |
 
 Sending stays on `POST /api/agents/coder/:id` (budget checks + priming run there); live updates ride the same `GET /api/events` SSE stream; attachments upload to `POST /api/sessions/:id/attachments`.
 
@@ -106,8 +107,10 @@ Keep a real release keystore securely outside the repository and reuse it for up
 
 Paparazzi runs the UI snapshot tests on the JVM, without an emulator. Snapshot references live in `app/src/test/snapshots/`; do not overwrite them just to make a failing verification pass.
 
+## Notifications
+
+Notifications arrive through [UnifiedPush](https://unifiedpush.org): install a distributor app such as ntfy, then turn on **Settings › Notifications on this phone**. The app speaks the protocol itself (`push/`), registers its endpoint with `POST /api/push/devices` like a browser, and decrypts each Web Push message on the phone, so the push service only carries ciphertext. A notice opens its task through `anton://task/<id>`. Whether finished tasks notify too is one server-wide choice, shared with the web.
+
 ## Not yet wired
 
-- Push notifications: the `PushSender` port exists server-side; add an FCM or self-hosted ntfy implementation next. Notification toggles already persist.
-- The `anton:task://` deep link in the manifest is registered for future notice routing.
 - Room offline cache — currently the list refetches on SSE signals; cache lands when the DTOs settle.

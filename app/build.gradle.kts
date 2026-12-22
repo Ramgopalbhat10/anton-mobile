@@ -50,6 +50,8 @@ android {
     packaging {
         resources {
             excludes += "META-INF/DEPENDENCIES"
+            // OkHttp reads this list only to check cookies, and the app keeps none.
+            excludes += "okhttp3/internal/publicsuffix/*"
         }
     }
 }

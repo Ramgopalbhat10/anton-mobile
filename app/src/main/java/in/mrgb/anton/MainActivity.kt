@@ -29,10 +29,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.clickable
 import `in`.mrgb.anton.ui.components.AntonSheet
+import `in`.mrgb.anton.ui.components.ErrorNotice
+import `in`.mrgb.anton.ui.components.LocalTaskMenu
+import `in`.mrgb.anton.ui.components.TaskMenuActions
+import `in`.mrgb.anton.ui.components.TaskMenuSheet
 import `in`.mrgb.anton.ui.components.EmptyState
 import `in`.mrgb.anton.ui.components.SectionLabel
 import `in`.mrgb.anton.ui.components.contentWidth
+import `in`.mrgb.anton.push.rememberPushSetup
 import `in`.mrgb.anton.ui.screens.*
 import `in`.mrgb.anton.ui.theme.Anton
 import `in`.mrgb.anton.ui.theme.AntonTheme
@@ -42,7 +48,7 @@ import `in`.mrgb.anton.vm.*
 private sealed class Screen {
     data object Tasks : Screen()
     data object Projects : Screen()
-    data object Activity : Screen()
+    data object Inbox : Screen()
     data object Settings : Screen()
     data class Thread(val id: String, val review: Boolean = false) : Screen()
     data class Incognito(val id: String) : Screen()
@@ -51,14 +57,29 @@ private sealed class Screen {
 }
 
 class MainActivity : ComponentActivity() {
+    /** The task a tapped notice or an anton://task/<id> link asks for, until the app has opened it. */
+    private val asked = mutableStateOf<String?>(null)
+
+    private fun taskOf(intent: android.content.Intent?): String? =
+        intent?.data?.takeIf { it.scheme == "anton" && it.host == "task" }?.lastPathSegment?.takeIf { Regex("[\\w-]+").matches(it) }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        taskOf(intent)?.let { asked.value = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The app is dark whatever the system theme, so the bars always need light icons.
+        val bars = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
+        // A recreated activity still holds the intent it was started with; only the first start opens it.
+        if (savedInstanceState == null) asked.value = taskOf(intent)
         val images = (application as AntonApp).images
         setContent {
             AntonTheme {
                 Surface(Modifier.fillMaxSize(), color = Anton.Canvas) {
-                    `in`.mrgb.anton.ui.components.MediaHost(images) { App() }
+                    `in`.mrgb.anton.ui.components.MediaHost(images) { App(asked.value) { asked.value = null } }
                 }
             }
         }
@@ -67,18 +88,21 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun App() {
+private fun App(asked: String?, onOpened: () -> Unit) {
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as AntonApp
     val back = remember { mutableStateListOf<Screen>(Screen.Tasks) }
     var newTask by rememberSaveable { mutableStateOf(false) }
     val screen = back.last()
     val push: (Screen) -> Unit = { back.add(it) }
+    LaunchedEffect(asked) {
+        asked?.let { id -> if ((back.last() as? Screen.Thread)?.id != id) back.add(Screen.Thread(id)); onOpened() }
+    }
     BackHandler(enabled = back.size > 1) { back.removeAt(back.lastIndex) }
 
     val tabIndex = when (screen) {
         is Screen.Tasks -> 0
         is Screen.Projects, is Screen.Project, is Screen.Coordinator -> 1
-        is Screen.Activity -> 2
+        is Screen.Inbox -> 2
         is Screen.Settings -> 3
         is Screen.Thread, is Screen.Incognito -> 0
     }
@@ -89,19 +113,27 @@ private fun App() {
             when (it) {
                 0 -> Screen.Tasks
                 1 -> Screen.Projects
-                2 -> Screen.Activity
+                2 -> Screen.Inbox
                 else -> Screen.Settings
             }
         )
     }
 
+    val taskActions = viewModel<TaskActionsViewModel>(factory = factory { TaskActionsViewModel(app.repository) })
+    val hidden = taskActions.hidden.collectAsState().value
+    val actionError = taskActions.error.collectAsState().value
+    val inboxVm = viewModel<InboxViewModel>(factory = factory { InboxViewModel(app.repository) })
+    val unread = inboxVm.inbox.collectAsState().value.unread.loud > 0
+    var menuTask by remember { mutableStateOf<`in`.mrgb.anton.data.api.SessionDto?>(null) }
+    val auto = app.repository.auto.collectAsState().value
     // Pixel-class gesture nav + camera cutout: keep headers/FAB/tab bar inside the safe area.
+    CompositionLocalProvider(LocalTaskMenu provides { taskActions.loadSpaces(); menuTask = it }, LocalInboxUnread provides unread) {
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
     when (val s = screen) {
         is Screen.Tasks -> {
             val vm = tasksVm(app)
             TasksScreen(
-                sessions = vm.sessions.collectAsState().value,
+                sessions = vm.sessions.collectAsState().value.filter { it.id !in hidden },
                 tab = vm.tab.collectAsState().value,
                 query = vm.query.collectAsState().value,
                 onTab = vm::setTab,
@@ -132,7 +164,7 @@ private fun App() {
             }
             ProjectDetailScreen(
                 space = vm.detail.collectAsState().value,
-                threads = vm.threads.collectAsState().value,
+                threads = vm.threads.collectAsState().value.filter { it.id !in hidden },
                 onBack = { back.removeAt(back.lastIndex) },
                 onOpenThread = { push(Screen.Thread(it)) },
                 onOpenCoordinator = { push(Screen.Coordinator(s.id, it)) },
@@ -170,8 +202,9 @@ private fun App() {
         }
         is Screen.Thread -> {
             val vm = threadVm(app, s.id)
+            LaunchedEffect(s.id, unread) { inboxVm.markTaskRead(s.id) }
             val cfg = app.store.config.collectAsState(initial = null).value
-            ThreadScreen(
+            CompositionLocalProvider(LocalAuto provides auto) { ThreadScreen(
                 bundle = vm.bundle.collectAsState().value,
                 messages = vm.messages.collectAsState().value,
                 diffs = vm.diffs.collectAsState().value,
@@ -194,7 +227,11 @@ private fun App() {
                 onLoadModels = vm::loadModels,
                 older = vm.older.collectAsState().value,
                 onLoadOlder = { vm.loadOlder() },
-            )
+                onAuto = vm.onAuto.collectAsState().value,
+                desk = vm.desk.collectAsState().value,
+                approval = vm.approval.collectAsState().value,
+                onApprovePlan = { vm.approvePlan() },
+            ) }
         }
         is Screen.Incognito -> {
             val vm = incognitoVm(app, s.id)
@@ -215,32 +252,78 @@ private fun App() {
                 onClose = vm::close,
             )
         }
-        is Screen.Activity -> {
-            val vm = tasksVm(app)
-            ActivityScreen(
-                sessions = vm.sessions.collectAsState().value,
-                onRefresh = vm::refresh,
-                onOpen = { push(Screen.Thread(it)) },
+        is Screen.Inbox -> {
+            val tasks = tasksVm(app).sessions.collectAsState().value
+            LaunchedEffect(Unit) { taskActions.loadSpaces() }
+            val spaces = taskActions.spaces.collectAsState().value
+            InboxScreen(
+                inbox = inboxVm.inbox.collectAsState().value,
+                loaded = inboxVm.loaded.collectAsState().value,
+                error = inboxVm.error.collectAsState().value,
+                placeOf = { n ->
+                    if (n.spaceId != null) spaces.firstOrNull { it.id == n.spaceId }?.name ?: "Project"
+                    else tasks.firstOrNull { it.id == n.sessionId }?.let { it.repo.substringAfterLast('/').ifBlank { "Chat" } } ?: "Task"
+                },
+                onRefresh = { inboxVm.refresh() },
+                onOpen = { n ->
+                    inboxVm.markRead(n)
+                    if (n.answerable) inboxVm.openAnswer(n) else n.sessionId?.let { push(Screen.Thread(it)) }
+                },
+                onReadAll = { inboxVm.markAllRead() },
                 tabIndex = tabIndex, onNav = nav, onNew = { newTask = true },
             )
         }
         is Screen.Settings -> {
             val vm = settingsVm(app)
+            LaunchedEffect(Unit) { vm.loadPush() }
+            val turnOn = rememberPushSetup(onDistributor = { vm.turnPushOn(it) }, onNote = { vm.pushNote.value = it })
             val cfg = vm.config.collectAsState().value
-            SettingsScreen(
+            CompositionLocalProvider(LocalAuto provides auto) { SettingsScreen(
                 baseUrl = cfg.baseUrl, cfId = cfg.cfClientId, cfSecret = cfg.cfClientSecret,
-                notifyNeedsYou = vm.notifyNeedsYou.collectAsState().value,
-                notifyFinished = vm.notifyFinished.collectAsState().value,
-                notifyWorking = vm.notifyWorking.collectAsState().value,
+                push = vm.pushState.collectAsState().value,
+                pushFinished = vm.pushFinished.collectAsState().value,
+                pushNote = vm.pushNote.collectAsState().value,
                 planFirst = vm.planFirst.collectAsState().value,
                 defaultModel = vm.defaultModel.collectAsState().value,
+                models = vm.models.collectAsState().value,
+                onDefaultModel = vm::setDefaultModel, onLoadModels = vm::loadModels,
                 onServer = vm::setServer,
-                onToggleNeedsYou = vm::setNeedsYou, onToggleFinished = vm::setFinished,
-                onToggleWorking = vm::setWorking, onTogglePlanFirst = vm::setPlanFirst,
+                onPush = { on -> if (on) turnOn() else vm.turnPushOff() },
+                onPushFinished = { vm.setPushFinished(it) }, onPushTest = { vm.testPush() },
+                onTogglePlanFirst = vm::setPlanFirst,
                 tabIndex = tabIndex, onNav = nav, onNew = { newTask = true },
-            )
+            ) }
         }
     }
+    actionError?.let { text ->
+        Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = 76.dp).clickable { taskActions.error.value = null }) { ErrorNotice(text) }
+    }
+    }
+    }
+
+    inboxVm.open.collectAsState().value?.let { answer ->
+        InboxAnswerSheet(
+            answer, onAnswer = { inboxVm.answer(it) }, onApprove = { inboxVm.approve() },
+            onOpenTask = { inboxVm.closeAnswer(); answer.notice.sessionId?.let { push(Screen.Thread(it)) } },
+            onDismiss = { inboxVm.closeAnswer() },
+        )
+    }
+
+    menuTask?.let { task ->
+        TaskMenuSheet(
+            task, taskActions.spaces.collectAsState().value,
+            TaskMenuActions(
+                rename = { taskActions.rename(task.id, it) },
+                pin = { taskActions.pin(task.id, it) },
+                resolve = { taskActions.resolve(task.id, it) },
+                move = { taskActions.move(task.id, it) },
+                delete = {
+                    if ((back.last() as? Screen.Thread)?.id == task.id && back.size > 1) back.removeAt(back.lastIndex)
+                    taskActions.delete(task.id)
+                },
+            ),
+            onDismiss = { menuTask = null },
+        )
     }
 
     if (newTask) {
@@ -252,7 +335,7 @@ private fun App() {
             }
         }
         AntonSheet(onDismiss = { newTask = false }, title = "New task") {
-            NewTaskSheet(
+            CompositionLocalProvider(LocalAuto provides auto) { NewTaskSheet(
                 repos = vm.repos.collectAsState().value,
                 branches = vm.branches.collectAsState().value,
                 defaultBranch = vm.defaultBranch.collectAsState().value,
@@ -260,38 +343,13 @@ private fun App() {
                 planFirst = vm.planFirst.collectAsState().value,
                 creating = vm.creation.draft.sending,
                 state = vm.creation,
+                startModel = vm.startModel.collectAsState().value,
                 onRepo = vm::pickRepo,
                 onPlanFirst = vm::setPlanFirst,
                 onStart = { vm.start() },
                 onDismiss = { newTask = false },
-            )
+            ) }
         }
-    }
-}
-
-/** Activity: every session, most recently touched first — same row anatomy as Tasks. */
-@Composable
-private fun ActivityScreen(
-    sessions: List<`in`.mrgb.anton.data.api.SessionDto>,
-    onRefresh: () -> Unit,
-    onOpen: (String) -> Unit,
-    tabIndex: Int,
-    onNav: (Int) -> Unit,
-    onNew: () -> Unit = {},
-) {
-    Column(Modifier.fillMaxSize().background(Anton.Panel)) {
-        AppBar("Activity")
-        val recent = sessions.sortedByDescending { it.resolvedAt ?: it.pinnedAt ?: it.createdAt }
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            AntonRefreshBox(onRefresh, Modifier.contentWidth().fillMaxHeight()) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    item { SectionLabel("Recent", recent.size, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)) }
-                    items(recent.take(40), key = { it.id }) { s -> TaskRow(s, onOpen) }
-                    if (recent.isEmpty()) item { EmptyState(`in`.mrgb.anton.ui.theme.Lucide.History, "No activity yet", "Tasks you start show up here.") }
-                }
-            }
-        }
-        BottomBar(tabIndex, onNav, onNew)
     }
 }
 
@@ -299,7 +357,7 @@ private fun ActivityScreen(
 @Composable private fun projectsVm(app: AntonApp) = viewModel<ProjectsViewModel>(factory = factory { ProjectsViewModel(app.repository) })
 @Composable private fun threadVm(app: AntonApp, id: String) = viewModel<ThreadViewModel>(key = "thread-$id", factory = factory { ThreadViewModel(app.repository, id) })
 @Composable private fun incognitoVm(app: AntonApp, id: String) = viewModel<IncognitoViewModel>(key = "incognito-$id", factory = factory { IncognitoViewModel(app.repository, id) })
-@Composable private fun settingsVm(app: AntonApp) = viewModel<SettingsViewModel>(factory = factory { SettingsViewModel(app.store) })
+@Composable private fun settingsVm(app: AntonApp) = viewModel<SettingsViewModel>(factory = factory { SettingsViewModel(app.store, app.repository, app.push) })
 @Composable private fun newTaskVm(app: AntonApp) = viewModel<NewTaskViewModel>(factory = factory { NewTaskViewModel(app.repository, app.store) })
 
 private fun <T : ViewModel> factory(create: () -> T) = object : ViewModelProvider.Factory {

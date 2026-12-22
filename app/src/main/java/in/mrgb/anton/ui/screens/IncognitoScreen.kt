@@ -58,7 +58,7 @@ fun IncognitoScreen(
     val liveReply = if (working) unfinished else null
 
     Column(Modifier.fillMaxSize().background(Anton.Canvas)) {
-        Row(
+        if (!typingInShortWindow()) Row(
             Modifier.fillMaxWidth().hairlineBottom().heightIn(min = 56.dp).padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

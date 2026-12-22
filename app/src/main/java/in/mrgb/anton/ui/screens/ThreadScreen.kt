@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import `in`.mrgb.anton.data.api.AUTO_MODEL
 import `in`.mrgb.anton.data.api.Attachments
 import `in`.mrgb.anton.data.api.FileDiff
 import `in`.mrgb.anton.data.api.JoinDto
@@ -73,13 +74,18 @@ fun ThreadScreen(
     initialShowDiffs: Boolean = false,
     older: `in`.mrgb.anton.data.api.ConversationWindow.Older = `in`.mrgb.anton.data.api.ConversationWindow.Older(),
     onLoadOlder: () -> Unit = {},
+    approval: `in`.mrgb.anton.vm.ThreadViewModel.Approval? = null,
+    onApprovePlan: () -> Unit = {},
+    desk: ApprovalDesk = ApprovalDesk(),
+    onAuto: Boolean = false,
 ) {
     val s = bundle?.session
     var menu by remember { mutableStateOf(false) }
     var showDiffs by remember(initialShowDiffs) { mutableStateOf(initialShowDiffs) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val short = typingInShortWindow()
     Column(Modifier.fillMaxSize().background(Anton.Panel)) {
-        Row(
+        if (!short) Row(
             Modifier.fillMaxWidth().hairlineBottom().heightIn(min = 56.dp).padding(start = 8.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -97,6 +103,11 @@ fun ThreadScreen(
             Box {
                 GhostIconButton(Lucide.Ellipsis, "More", tint = if (menu) Anton.TextPrimary else Anton.IconTertiary) { menu = true }
                 AntonDropdown(expanded = menu, onDismiss = { menu = false }, alignEnd = true, minWidth = 200.dp) {
+                    val taskMenu = LocalTaskMenu.current
+                    if (s != null && taskMenu != null) {
+                        MenuItem("Rename, pin, move…", icon = Lucide.Pencil, onClick = { menu = false; taskMenu(s) })
+                        MenuSeparator()
+                    }
                     MenuItem("Open in web", icon = Lucide.ExternalLink, onClick = {
                         menu = false
                         ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(webUrl)))
@@ -127,6 +138,7 @@ fun ThreadScreen(
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             CompositionLocalProvider(
                 LocalAnswer provides onAnswer,
+                LocalApprovals provides desk,
                 LocalAnswerEnabled provides (!sending && !draft.sending && !draft.attachments.reading),
                 LocalRuns provides bundle?.runs.orEmpty(),
                 LocalFilePlace provides FilePlace(sessionId = s?.id, spaceId = s?.spaceId),
@@ -160,15 +172,19 @@ fun ThreadScreen(
             EarlierMessages(listState, older, rowKeys, onLoadOlder)
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-            Box(Modifier.contentWidth()) {
+            Column(Modifier.contentWidth()) {
+                if (!short && (s?.planReady == true || approval != null)) {
+                    ApproveBar(approval?.sending == true, approval?.error, onApprovePlan, Modifier.padding(horizontal = 14.dp).padding(top = 8.dp))
+                }
                 Composer(
                     working = s?.working == true,
                     sending = sending,
-                    todos = todos,
+                    todos = if (short) emptyList() else todos,
                     draft = draft,
                     onSend = onSend,
                     onStop = onAbort,
-                    model = s?.model ?: "",
+                    model = if (onAuto) AUTO_MODEL else s?.model ?: "",
+                    writer = s?.model.takeIf { onAuto },
                     reasoning = reasoning,
                     models = models,
                     onModel = onModel,
@@ -269,6 +285,8 @@ private fun PartView(p: PartDto) {
     when (p.type) {
         "text" -> Markdown(p.text.orEmpty(), colors = mdColors(), typography = mdType(), padding = mdPadding())
         "ask" -> AskCard(p)
+        "approval" -> p.path?.let { ApprovalCard(it) }
+        "plan" -> PlanCard(p) { Markdown(it, colors = mdColors(), typography = mdType(), padding = mdPadding()) }
         "thread" -> ThreadCard(p)
         "file" -> (p.title ?: p.path)?.let { name ->
             val image = p.mediaType?.startsWith("image/") == true && !p.url.isNullOrBlank()
@@ -460,6 +478,7 @@ internal fun Composer(
     onModel: (String, String?) -> Unit, onLoadModels: () -> Unit,
     draft: MessageDraft,
     idlePlaceholder: String = "Reply to Anton",
+    writer: String? = null,
 ) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
     Column(Modifier.contentWidth().padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 12.dp)) {
@@ -467,11 +486,11 @@ internal fun Composer(
         AntonComposer(
             placeholder = if (working) "Add to what the agent is doing" else idlePlaceholder,
             working = working, sending = sending,
-            model = if (model.isBlank()) "" else Catalog.chipLabel(models, model),
+            model = if (model.isBlank()) "" else Catalog.chipLabel(models, model) + writer?.let { " · ${Catalog.chipLabel(models, it)}" }.orEmpty(),
             modelIcon = if (model.isBlank()) null else ({ ModelMark(Catalog.find(models, model), model, 13.dp) }),
             modelFacts = if (model.isBlank()) null else ({ ModelFacts(models, model, reasoning) }),
             onSend = onSend, onStop = onStop, draft = draft,
-            seesImages = Catalog.find(models, model)?.vision != false,
+            seesImages = Catalog.find(models, writer ?: model)?.vision != false,
             onOpenModel = onLoadModels,
             modelPicker = { dismiss ->
                 ModelPickerSheet(models = models, selected = model, reasoning = reasoning, onPick = { id, level -> dismiss(); onModel(id, level) }, onDismiss = dismiss)

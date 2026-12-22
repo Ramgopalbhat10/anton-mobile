@@ -43,6 +43,11 @@ class TaskCreation(scope: CoroutineScope? = null) {
         initialized = true
     }
 
+    /** Fills in the starting model once the catalog has loaded; a pick already made stays. */
+    fun offerModel(id: String?) {
+        if (model == null && !choicesLocked) model = id
+    }
+
     suspend fun start(
         planFirst: Boolean,
         create: suspend (CreateSessionRequest) -> SessionDto,

@@ -29,6 +29,9 @@ internal class TaskAttachmentServer : AutoCloseable {
     var malformedUpload = false
     var admissionStatus = 200
     var rawStatus = 200
+    var decisionStatus = 200
+    var answerStatus = 200
+    var sessionBundle = """{"session":{"id":"chat-task"}}"""
     val api: AntonApi
     val repo: AntonRepository
 
@@ -38,9 +41,17 @@ internal class TaskAttachmentServer : AutoCloseable {
                 requests += request
                 val url = request.requestUrl!!
                 return when {
+                    url.encodedPath.startsWith("/api/push") -> response("""{"publicKey":"k","finished":false}""")
+                    url.encodedPath.startsWith("/api/notifications") ->
+                        if (url.encodedPath.endsWith("/answer") && answerStatus != 200) MockResponse().setResponseCode(answerStatus)
+                        else response("""{"notifications":[],"unread":{"needs-you":0}}""")
+                    url.encodedPath == "/api/mobile/sessions/chat-task" -> response(sessionBundle)
+                    request.method == "POST" && Regex("/(mail|tool-approvals)/[^/]+$").containsMatchIn(url.encodedPath) ->
+                        if (decisionStatus != 200) MockResponse().setResponseCode(decisionStatus) else response("""{"id":"${url.pathSegments.last()}"}""")
                     url.encodedPath == "/api/sessions" ->
                         if (createStatus != 200) MockResponse().setResponseCode(createStatus).setBody("Create failed")
                         else response("""{"session":{"id":"$nextSessionId","title":"What is this image about?"}}""")
+                    url.encodedPath.startsWith("/api/sessions/") && request.method == "PATCH" -> response("""{"id":"${url.pathSegments.last()}"}""")
                     url.encodedPath.startsWith("/api/sessions/") && request.method == "DELETE" -> MockResponse().setResponseCode(deleteStatus)
                     url.encodedPath.endsWith("/attachments") -> {
                         if (uploadStatus != 200) return MockResponse().setResponseCode(uploadStatus).setBody("Upload failed")

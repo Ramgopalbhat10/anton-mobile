@@ -63,18 +63,25 @@ object Transcript {
             type == "text" -> p["text"].str()?.takeIf { it.isNotBlank() }?.let { PartDto(type = "text", text = it) }
             type == "reasoning" -> PartDto(type = "reasoning", text = p["text"].str().orEmpty(), state = p["state"].str())
             type == "dynamic-tool" || type.startsWith("tool-") -> {
-                val name = p["toolName"].str() ?: type.removePrefix("tool-")
+                val called = p["toolName"].str() ?: type.removePrefix("tool-")
+                val inner = innerCall(called, input)
+                val name = inner?.first ?: called
+                val args = if (inner != null) inner.second else input
                 val state = p["state"].str()
                 when {
                     // The web keeps the todo list in its own pill, not the transcript.
                     name == "update_todos" -> null
-                    name == "ask" && state != "output-error" -> askOf(input, p["toolCallId"].str())
+                    name == "ask" && state != "output-error" -> askOf(args, p["toolCallId"].str())
+                    approvalIdOf(p["output"]) != null ->
+                        PartDto(type = "approval", name = name, path = approvalIdOf(p["output"]), state = state, toolCallId = p["toolCallId"].str())
+                    name == "propose_plan" && state != "output-error" ->
+                        PartDto(type = "plan", text = args.field("plan"), state = state, toolCallId = p["toolCallId"].str())
                     else -> PartDto(
                         type = "tool",
                         name = name,
                         state = state,
                         title = p["title"].str(),
-                        input = input,
+                        input = args,
                         output = p["output"],
                         toolCallId = p["toolCallId"].str(),
                         errorText = p["errorText"].str(),
@@ -96,6 +103,14 @@ object Transcript {
         }
     }
 
+    /** The tool a `call_tool` step ran and its arguments (anton-v2 src/core/deferred-calls.ts); null for any other call. */
+    private fun innerCall(tool: String, input: JsonElement?): Pair<String, JsonElement>? {
+        if (tool != "call_tool") return null
+        val call = input as? JsonObject ?: return null
+        val name = call["name"].str()?.ifBlank { null } ?: return null
+        return name to (call["arguments"] as? JsonObject ?: JsonObject(emptyMap()))
+    }
+
     /** The ask tool's input: a question, its options ({label, detail}) and the index it recommends. */
     private fun askOf(input: JsonElement?, id: String?): PartDto {
         val o = input as? JsonObject
@@ -109,13 +124,13 @@ object Transcript {
         return PartDto(type = "ask", question = o?.get("question").str().orEmpty(), options = options, recommended = o?.get("recommended"), toolCallId = id)
     }
 
-    /** A question is answered by the next thing you sent after it. */
+    /** A question or plan is answered by the next thing you sent after it. */
     private fun withAnswers(messages: List<MessageDto>): List<MessageDto> = messages.mapIndexed { i, m ->
-        if (m.parts.none { it.type == "ask" }) return@mapIndexed m
+        if (m.parts.none { it.type == "ask" || it.type == "plan" }) return@mapIndexed m
         val reply = messages.drop(i + 1).firstOrNull { it.role == "user" }
             ?.parts?.firstOrNull { it.type == "text" }?.text?.let { Attachments.split(it).text }
             ?: return@mapIndexed m
-        m.copy(parts = m.parts.map { if (it.type == "ask" && (it.answer == null || it.answer is JsonNull)) it.copy(answer = JsonPrimitive(reply)) else it })
+        m.copy(parts = m.parts.map { if ((it.type == "ask" || it.type == "plan") && (it.answer == null || it.answer is JsonNull)) it.copy(answer = JsonPrimitive(reply)) else it })
     }
 
     /** Only complete report envelopes are news; ordinary text and partial streams stay intact. */

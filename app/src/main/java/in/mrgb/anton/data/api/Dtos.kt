@@ -5,6 +5,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
+/** The message that approves a proposed plan (anton-v2 src/core/plan-approval.ts). */
+const val PLAN_APPROVED = "Your plan is approved. Go ahead and build it."
+
 /** Trimmed session row served by GET /api/mobile/sessions. */
 @Serializable
 data class SessionDto(
@@ -33,7 +36,9 @@ data class SessionDto(
     val createdAt: String = "",
     val pinnedAt: String? = null,
     val resolvedAt: String? = null,
-)
+) {
+    val planReady: Boolean get() = planMode && !working && !plan.isNullOrBlank()
+}
 
 @Serializable
 data class UsageDto(val inputTokens: Long = 0, val outputTokens: Long = 0, val cost: Double = 0.0)
@@ -237,6 +242,8 @@ data class ModelDto(
     val subscription: String? = null,
     /** A plan model's larger context or fast mode: the model it is a variant of. */
     val variant: ModelVariantDto? = null,
+    /** Turned on under the web's Settings › Subscriptions; pickers list only these, plus the model in use. */
+    @kotlinx.serialization.Transient val offered: Boolean = true,
 )
 
 @Serializable
@@ -245,12 +252,35 @@ data class PriceDto(val input: Double = 0.0, val output: Double = 0.0)
 @Serializable
 data class ModelVariantDto(val of: String = "", val context: String? = null, val fast: Boolean = false)
 
+/** What a picker or a default sends to mean Auto; a task never runs on it (anton-v2 src/core/auto-models.ts). */
+const val AUTO_MODEL = "anton/auto"
+
+/** The model behind each of Auto's roles, and whether both writers are set. */
+@Serializable
+data class AutoViewDto(val ready: Boolean = false, val everyday: String? = null, val strong: String? = null, val advisor: String? = null)
+
+/** What an incognito chat runs on: Auto does not route there, so its everyday writer stands in. */
+fun incognitoModel(model: String?, auto: AutoViewDto?): String? = if (model == AUTO_MODEL) auto?.everyday else model
+
 @Serializable
 data class ModelsResponse(
     val models: List<ModelDto> = emptyList(),
     val default: String? = null,
     val pinned: List<String> = emptyList(),
-)
+    /** Base model ids the pickers offer; null from a server that does not say. */
+    val enabled: List<String>? = null,
+    val auto: AutoViewDto? = null,
+) {
+    fun marked(): ModelsResponse {
+        val on = enabled?.toSet() ?: return this
+        return copy(models = models.map { it.copy(offered = (it.variant?.of ?: it.id) in on) })
+    }
+
+    /** What a new task starts on: your choice in the app, else the server's default, else the first model offered. */
+    fun startsOn(chosen: String?): String? =
+        listOfNotNull(chosen, default).firstOrNull { id -> if (id == AUTO_MODEL) auto?.ready == true else models.any { it.id == id } }
+            ?: models.firstOrNull { it.offered && it.variant == null }?.id
+}
 
 @Serializable
 data class RepoDto(val id: String = "", val repoFullName: String = "", val defaultBranch: String = "main")

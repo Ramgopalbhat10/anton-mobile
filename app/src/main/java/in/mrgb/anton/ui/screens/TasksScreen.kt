@@ -2,6 +2,7 @@ package `in`.mrgb.anton.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,6 +33,9 @@ import `in`.mrgb.anton.ui.theme.Lucide
 import `in`.mrgb.anton.ui.theme.Radius
 import `in`.mrgb.anton.ui.theme.Space
 import `in`.mrgb.anton.ui.theme.Type
+
+/** Whether the Inbox has something unread, for the bar's dot on every tab. */
+val LocalInboxUnread = staticCompositionLocalOf { false }
 
 enum class TasksTab(val label: String) { All("All"), Running("Running"), NeedsYou("Needs you"), Done("Done") }
 
@@ -160,8 +164,13 @@ fun TasksScreen(
                     if (tab == TasksTab.All && query.isBlank() && topSkills.isNotEmpty()) {
                         item(key = "top-skills") { TopSkillsCard(topSkills, Modifier.padding(horizontal = Space.Gutter).padding(top = 12.dp, bottom = 4.dp)) }
                     }
+                    val pinned = shown.filter { it.pinnedAt != null }
+                    if (pinned.isNotEmpty()) {
+                        item(key = "h-pinned") { SectionLabel("Pinned", pinned.size) }
+                        items(pinned, key = { it.id }) { s -> TaskRow(s, onOpen) }
+                    }
                     for (kind in groups) {
-                        val rows = shown.filter { it.glyph() == kind }
+                        val rows = shown.filter { it.pinnedAt == null && it.glyph() == kind }
                         if (rows.isEmpty()) continue
                         item(key = "h-$kind") { SectionLabel(kind.label, rows.size) }
                         items(rows, key = { it.id }) { s -> TaskRow(s, onOpen) }
@@ -186,7 +195,9 @@ fun TasksScreen(
 
 /** Mirrors src/web/components/task-row.tsx: glyph + title + PR + age; one facts line below. */
 @Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun TaskRow(s: SessionDto, onOpen: (String) -> Unit) {
+    val menu = LocalTaskMenu.current
     val glyph = s.glyph()
     val dim = glyph == GlyphKind.Resolved || glyph == GlyphKind.Idle
     Column(
@@ -194,7 +205,7 @@ fun TaskRow(s: SessionDto, onOpen: (String) -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(Radius.Card))
-            .clickable { onOpen(s.id) }
+            .combinedClickable(onLongClickLabel = "Task actions", onLongClick = menu?.let { { it(s) } }) { onOpen(s.id) }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -259,7 +270,7 @@ private fun Fact(icon: ImageVector?, text: String, mono: Boolean = false, modifi
 @Composable
 fun BottomBar(selected: Int, onNav: (Int) -> Unit, onNew: () -> Unit = {}) {
     val left = listOf(Triple("Tasks", Lucide.ListTodo, 0), Triple("Projects", Lucide.Folder, 1))
-    val right = listOf(Triple("Activity", Lucide.History, 2), Triple("Settings", Lucide.Settings, 3))
+    val right = listOf(Triple("Inbox", Lucide.Inbox, 2), Triple("Settings", Lucide.Settings, 3))
     Row(
         Modifier.fillMaxWidth().background(Anton.Panel).hairlineTop().padding(start = 6.dp, top = 4.dp, end = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -272,18 +283,22 @@ fun BottomBar(selected: Int, onNav: (Int) -> Unit, onNew: () -> Unit = {}) {
             contentAlignment = Alignment.Center,
         ) { Icon(Lucide.Plus, "New task", tint = Anton.AccentFg, modifier = Modifier.size(22.dp)) }
         Spacer(Modifier.weight(1f))
-        right.forEach { (label, icon, i) -> BarItem(label, icon, i == selected) { onNav(i) } }
+        val unread = LocalInboxUnread.current
+        right.forEach { (label, icon, i) -> BarItem(label, icon, i == selected, dot = i == 2 && unread) { onNav(i) } }
     }
 }
 
 @Composable
-private fun BarItem(label: String, icon: ImageVector, on: Boolean, onClick: () -> Unit) {
+private fun BarItem(label: String, icon: ImageVector, on: Boolean, dot: Boolean = false, onClick: () -> Unit) {
     Column(
         Modifier.width(64.dp).height(48.dp).clip(RoundedCornerShape(Radius.Control)).clickable(role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Icon(icon, null, tint = if (on) Anton.TextPrimary else Anton.TextTertiary, modifier = Modifier.size(20.dp))
+        Box {
+            Icon(icon, if (dot) "Unread" else null, tint = if (on) Anton.TextPrimary else Anton.TextTertiary, modifier = Modifier.size(20.dp))
+            if (dot) Box(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-1).dp).size(7.dp).clip(CircleShape).background(Anton.Accent))
+        }
         Text(label, style = Type.Micro, color = if (on) Anton.TextPrimary else Anton.TextTertiary, maxLines = 1)
     }
 }

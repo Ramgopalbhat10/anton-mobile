@@ -118,7 +118,10 @@ fun describeTool(name: String, input: JsonElement?, state: String?, output: Json
             withStyle(SpanStyle(color = Anton.SuccessText)) { append("+${lines(input.field("content"))}") }
         }
         "bash" -> look(Lucide.SquareTerminal) { append("Ran "); em(input.field("command").lineSequence().firstOrNull().orEmpty()) }
-        "run_script" -> look(Lucide.Braces) { append("Ran a script") }
+        "run_script" -> look(Lucide.Braces) {
+            val file = input.field("file").substringAfterLast('/')
+            if (file.isNotBlank()) { append("Ran "); em(file) } else append("Ran a script")
+        }
         "task" -> look(Lucide.Bot) {
             append("Delegated to "); em(input.field("agent").ifBlank { "a subagent" })
             input.field("description").takeIf { it.isNotBlank() }?.let { append(" — $it") }
@@ -139,6 +142,17 @@ fun describeTool(name: String, input: JsonElement?, state: String?, output: Json
             append(if (input.field("from").isNotBlank()) "Changed an image: " else "Made an image: "); em(input.field("prompt"))
         }
         "render_html" -> look(Lucide.AppWindow) { append("Drew the page "); em(input.field("title")) }
+        "consult" -> look(Lucide.Lightbulb) {
+            val answer = if (state == "output-available") output.outputText() else ""
+            append("Asked the advisor")
+            input.field("question").lineSequence().firstOrNull()?.takeIf { it.isNotBlank() }?.let { append(" "); em(it) }
+            Regex("^(PLAN|CORRECTION|STOP|HAND OVER):").find(answer.trimStart())?.let { append(" — ${it.groupValues[1].lowercase()}") }
+            Regex("\\[anton\\] This task now runs on ([^:]+):").find(answer)?.let { append(", handed over to "); em(it.groupValues[1]) }
+        }
+        "save_page" -> look(Lucide.AppWindow) {
+            val named = input.field("title").ifBlank { input.field("path") }
+            append(if (input.field("edits").isNotBlank()) "Edited the page " else "Saved the page "); em(named)
+        }
         "propose_plan" -> look(Lucide.ListTodo) { append("Proposed a plan") }
         "connector_tools" -> look(Lucide.Plug) {
             val q = input.field("query"); if (q.isNotBlank()) { append("Looked up connector tools for "); em(q) } else append("Looked up connector tools")

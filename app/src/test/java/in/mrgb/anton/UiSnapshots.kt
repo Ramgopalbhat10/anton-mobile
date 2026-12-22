@@ -367,6 +367,91 @@ class UiSnapshots {
     }
 
     @Test
+    fun threadPlan() = snap {
+        val plan = "1. Add a `theme` field to settings\n2. Read it before the first paint\n3. Cover both themes in the UI tests"
+        ThreadScreen(
+            bundle = SessionBundleDto(session = tasks[2].copy(planMode = true, plan = plan, threadState = "waiting")),
+            messages = listOf(
+                MessageDto("u", "user", parts = listOf(PartDto(type = "text", text = "Add a light theme"))),
+                MessageDto("a", "assistant", hasUsage = true, parts = listOf(PartDto(type = "plan", text = plan))),
+            ),
+            diffs = emptyList(),
+            models = models, reasoning = null, sending = false,
+            webUrl = "https://code.mrgb.in",
+            onBack = {}, onSend = { _, _ -> }, onAbort = {}, onStop = {},
+            onModel = { _, _ -> }, onLoadModels = {},
+        )
+    }
+
+    @Test
+    fun modelPickerAuto() = snap {
+        `in`.mrgb.anton.ui.screens.ModelPicker(
+            models, `in`.mrgb.anton.data.api.AUTO_MODEL, null, { _, _ -> },
+            auto = `in`.mrgb.anton.data.api.AutoViewDto(true, models[0].id, models[1].id, models[1].id),
+        )
+    }
+
+    @Test
+    fun taskMenu() = snap {
+        val spaces = listOf(`in`.mrgb.anton.data.api.SpaceDto("a", "Automations"), `in`.mrgb.anton.data.api.SpaceDto("b", "Website"))
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)) {
+            `in`.mrgb.anton.ui.components.TaskMenuPage.entries.forEach { page ->
+                `in`.mrgb.anton.ui.components.TaskMenu(tasks[2].copy(spaceId = "a"), spaces, `in`.mrgb.anton.ui.components.TaskMenuActions(), page, {}, {})
+            }
+        }
+    }
+
+    private fun notice(id: String, kind: String, category: String, title: String, body: String, hoursAgo: Long, read: Boolean = false) =
+        `in`.mrgb.anton.data.api.NoticeDto(id, kind, category, "s-$id", null, title, body, java.time.Instant.now().minusSeconds(hoursAgo * 3600).toString(), read)
+
+    @Test
+    fun inboxScreen() = snap {
+        `in`.mrgb.anton.ui.screens.InboxScreen(
+            inbox = `in`.mrgb.anton.data.api.InboxDto(listOf(
+                notice("1", "question", "needs-you", "Add a light theme", "Should it follow the system setting?", 0),
+                notice("2", "plan", "needs-you", "Move billing to the new API", "Plan ready. Approve it or ask for changes.", 0),
+                notice("3", "merged", "done", "Fix the flaky upload test", "Pull request #212 merged.", 200, read = true),
+                notice("4", "checks-failed", "failures", "Bump the SDK", "2 checks failed on #214.", 220),
+            )),
+            loaded = true, error = null, placeOf = { "anton-v2" }, onRefresh = {}, onOpen = {}, onReadAll = {}, tabIndex = 2, onNav = {},
+        )
+    }
+
+    @Test
+    fun inboxQuestion() = snap {
+        `in`.mrgb.anton.ui.screens.InboxAnswerBody(
+            `in`.mrgb.anton.vm.InboxAnswer(
+                notice("1", "question", "needs-you", "Add a light theme", "", 0),
+                task = tasks[2].copy(asking = "Should it follow the system setting?"),
+                ask = PartDto(type = "ask", question = "Should it follow the system setting?", options = listOf(`in`.mrgb.anton.data.api.AskOptionDto("Follow the system", "Changes with the phone"), `in`.mrgb.anton.data.api.AskOptionDto("A switch in Settings"))),
+                loaded = true,
+            ), {}, {}, {},
+        )
+    }
+
+    @Test
+    fun inboxPlan() = snap {
+        `in`.mrgb.anton.ui.screens.InboxAnswerBody(
+            `in`.mrgb.anton.vm.InboxAnswer(notice("2", "plan", "needs-you", "Add a light theme", "", 0), task = tasks[2].copy(planMode = true, plan = "1. Add a `theme` field\n2. Read it before the first paint"), loaded = true),
+            {}, {}, {},
+        )
+    }
+
+    @Test
+    fun approvalCards() = snap {
+        val args = kotlinx.serialization.json.JsonObject(mapOf("job_id" to kotlinx.serialization.json.JsonPrimitive("nightly-sync"), "wait" to kotlinx.serialization.json.JsonPrimitive(true)))
+        val call = `in`.mrgb.anton.data.api.ToolApprovalDto("tool_1", "composio__databricks__submit_run", "composio:databricks", args, "pending")
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
+            `in`.mrgb.anton.ui.components.ToolApprovalCard(call, busy = false, error = null) {}
+            `in`.mrgb.anton.ui.components.MailApprovalCard(
+                `in`.mrgb.anton.data.api.MailApprovalDto("mail_1", "Release notes for Friday", listOf("team@example.com"), body = "Hi all,\n\nThe release goes out on Friday at 10:00.", state = "pending"),
+                busy = false, error = null,
+            ) {}
+            `in`.mrgb.anton.ui.components.ToolApprovalCard(call.copy(state = "done", result = "ok"), busy = false, error = null) {}
+        }
+    }
+
+    @Test
     fun threadTodos() = snap {
         ThreadScreen(
             bundle = SessionBundleDto(session = tasks[2].copy(working = true, threadState = "working")),
@@ -414,10 +499,10 @@ class UiSnapshots {
     fun settingsScreen() = snap {
         SettingsScreen(
             baseUrl = "https://code.mrgb.in", cfId = "3795279e….access", cfSecret = "••••••",
-            notifyNeedsYou = true, notifyFinished = true, notifyWorking = false, planFirst = true,
+            push = `in`.mrgb.anton.push.PushState.On, pushFinished = false, pushNote = null, planFirst = true,
             defaultModel = "openai/gpt-6.1-terra",
             onServer = { _, _, _ -> },
-            onToggleNeedsYou = {}, onToggleFinished = {}, onToggleWorking = {}, onTogglePlanFirst = {},
+            onPush = {}, onPushFinished = {}, onPushTest = {}, onTogglePlanFirst = {},
             tabIndex = 3, onNav = {},
         )
     }

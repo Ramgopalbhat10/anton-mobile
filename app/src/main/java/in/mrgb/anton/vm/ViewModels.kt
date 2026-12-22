@@ -81,6 +81,8 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
     val error = MutableStateFlow<String?>(null)
     /** The task's reasoning level, which the facade's session row leaves out. */
     val reasoning = MutableStateFlow<String?>(null)
+    /** The task runs on Auto: its row's model is the writer Auto chose. */
+    val onAuto = MutableStateFlow(false)
     /** Its latest turns, and the earlier ones read as you scroll up. */
     private val window = ConversationWindow("/api/agents/coder/$sessionId")
     val older = window.older
@@ -91,12 +93,17 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
     private val diffReads = LatestRead()
     private val todoReads = LatestRead()
     private val skillReads = LatestRead()
+    private val _desk = MutableStateFlow(`in`.mrgb.anton.ui.components.ApprovalDesk(decide = ::decide))
+    /** The connector calls and emails this task asks you to run or send. */
+    val desk = _desk.asStateFlow()
 
     init {
         refresh()
         refreshTodos()
         refreshSkills()
+        refreshApprovals()
         viewModelScope.launch { runCatching { repo.api.sessionReasoning(sessionId) }.onSuccess { reasoning.value = it } }
+        viewModelScope.launch { runCatching { repo.api.sessionOnAuto(sessionId) }.onSuccess { onAuto.value = it } }
         // The composer chip names the model from the catalog, so load it up front.
         loadModels()
         viewModelScope.launch {
@@ -107,12 +114,14 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
                         "files" -> refreshDiffs()
                         "todos" -> refreshTodos()
                         "skills" -> refreshSkills()
+                        "approvals", "mail" -> refreshApprovals()
                         else -> refresh(diffs = e.what == null || e.what == "state")
                     }
                 }
                 if (e.name == "sessions") {
                     refresh(diffs = false)
                     refreshTodos()
+                    refreshApprovals()
                 }
             }
         }
@@ -124,7 +133,7 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
                 kotlinx.coroutines.delay(if (live && _bundle.value?.session?.working != true) SAFETY_NET_MS else 4_000)
                 // A stream that is up sends `files` for every change to the diff, and `todos` for every new list.
                 refresh(diffs = !repo.live.value)
-                if (!repo.live.value) { refreshTodos(); refreshSkills() }
+                if (!repo.live.value) { refreshTodos(); refreshSkills(); refreshApprovals() }
             }
         }
     }
@@ -180,6 +189,50 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
         if (draft.deliver(text, outgoing, consumeDraft) { body, files -> repo.send(sessionId, body, files, draft.uploads) }) refresh()
     }
 
+    fun refreshApprovals() = viewModelScope.launch {
+        runCatching { repo.api.toolApprovals(sessionId) }.onSuccess { list -> _desk.update { it.copy(tools = list) } }
+        runCatching { repo.api.mailApprovals(sessionId) }.onSuccess { list -> _desk.update { it.copy(mails = list) } }
+    }
+
+    private fun decide(id: String, yes: Boolean) {
+        if (id in _desk.value.busy) return
+        _desk.update { it.copy(busy = it.busy + id, errors = it.errors - id) }
+        viewModelScope.launch {
+            try {
+                if (id.startsWith("mail_")) repo.api.decideMail(sessionId, id, yes) else repo.api.decideTool(sessionId, id, yes)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _desk.update { it.copy(errors = it.errors + (id to "Couldn't send your answer. Try again.")) }
+            }
+            refreshApprovals().join()
+            _desk.update { it.copy(busy = it.busy - id) }
+        }
+    }
+
+    data class Approval(val sending: Boolean = false, val error: String? = null)
+    /** Set from the press until the agent has the approval: leaving plan mode clears the server's plan, so a failed send is retried from here. */
+    private val _approval = MutableStateFlow<Approval?>(null)
+    val approval = _approval.asStateFlow()
+    private var leftPlanMode = false
+
+    /** Plan mode goes off first, so the agent has its full tools for the message that follows. */
+    fun approvePlan() = viewModelScope.launch {
+        if (_approval.value?.sending == true) return@launch
+        _approval.value = Approval(sending = true)
+        try {
+            if (!leftPlanMode) { repo.leavePlanMode(sessionId); leftPlanMode = true }
+            repo.send(sessionId, PLAN_APPROVED)
+            leftPlanMode = false
+            _approval.value = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _approval.value = Approval(error = "Couldn't approve the plan. Try again.")
+        }
+        refresh()
+    }
+
     fun abort() = viewModelScope.launch {
         runCatching { repo.abort(sessionId) }.onFailure { error.value = it.message }
         refresh()
@@ -193,7 +246,7 @@ class ThreadViewModel(private val repo: AntonRepository, private val sessionId: 
     fun setModel(model: String, level: String?) = viewModelScope.launch {
         reasoning.value = level
         runCatching { repo.setModel(sessionId, model, level) }
-            .onSuccess { _bundle.value = _bundle.value?.copy(session = it); reasoning.value = it.reasoning ?: level }
+            .onSuccess { onAuto.value = model == AUTO_MODEL; _bundle.value = _bundle.value?.copy(session = it); reasoning.value = it.reasoning ?: level }
             .onFailure { error.value = it.message }
     }
 }
@@ -239,9 +292,9 @@ class IncognitoViewModel(private val repo: AntonRepository, private val id: Stri
 
     fun loadModels() = viewModelScope.launch {
         if (_models.value.isNotEmpty()) return@launch
-        runCatching { repo.api.models() }.onSuccess { r ->
+        runCatching { repo.models() }.onSuccess { r ->
             _models.value = r.models
-            if (model.value == null) model.value = r.default
+            if (model.value == null) model.value = r.default.takeUnless { it == AUTO_MODEL } ?: r.auto?.everyday
         }
     }
 
@@ -322,7 +375,7 @@ class ProjectsViewModel(private val repo: AntonRepository) : ViewModel() {
 
     fun loadModels() = viewModelScope.launch {
         if (models.value.isNotEmpty()) return@launch
-        runCatching { repo.api.models() }.onSuccess { models.value = it.models }
+        runCatching { repo.models() }.onSuccess { models.value = it.models }
     }
 
     fun setCoordinatorModel(spaceId: String, model: String, reasoning: String?) = viewModelScope.launch {
@@ -456,18 +509,37 @@ class ProjectsViewModel(private val repo: AntonRepository) : ViewModel() {
     }
 }
 
-class SettingsViewModel(private val store: SettingsStore) : ViewModel() {
+class SettingsViewModel(private val store: SettingsStore, private val repo: AntonRepository, private val push: `in`.mrgb.anton.push.Push) : ViewModel() {
+    val pushState = push.state
+    /** Whether finished tasks notify too: one choice for every device, kept on the server. Null until read. */
+    val pushFinished = MutableStateFlow<Boolean?>(null)
+    val pushNote = MutableStateFlow<String?>(null)
+
+    fun loadPush() = viewModelScope.launch { runCatching { repo.api.push() }.onSuccess { pushFinished.value = it.finished } }
+
+    fun turnPushOn(distributor: String) = pushing("Couldn't turn notifications on. Try again.") { push.turnOn(distributor) }
+    fun turnPushOff() = pushing("Couldn't turn notifications off. Try again.") { push.turnOff() }
+    fun testPush() = pushing("Couldn't send the test. Try again.") { push.sendTest(); pushNote.value = "Test sent. It should arrive in a few seconds." }
+    fun setPushFinished(on: Boolean) = pushing("Couldn't save that. Try again.") { repo.api.setPushFinished(on); pushFinished.value = on }
+
+    private fun pushing(failed: String, run: suspend () -> Unit) = viewModelScope.launch {
+        pushNote.value = null
+        try { run() } catch (e: CancellationException) { throw e } catch (e: Exception) { pushNote.value = failed }
+    }
+
+    val models = MutableStateFlow<List<ModelDto>>(emptyList())
+
+    fun loadModels() = viewModelScope.launch {
+        if (models.value.isEmpty()) runCatching { repo.models() }.onSuccess { models.value = it.models }
+    }
+
+    fun setDefaultModel(id: String) = viewModelScope.launch { store.setDefaultModel(id) }
+
     val config = store.config.stateIn(viewModelScope, SharingStarted.Eagerly, ServerConfig(""))
-    val notifyNeedsYou = store.notifyNeedsYou.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-    val notifyFinished = store.notifyFinished.stateIn(viewModelScope, SharingStarted.Eagerly, true)
-    val notifyWorking = store.notifyWorking.stateIn(viewModelScope, SharingStarted.Eagerly, false)
     val planFirst = store.planFirst.stateIn(viewModelScope, SharingStarted.Eagerly, true)
     val defaultModel = store.defaultModel.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun setServer(url: String, id: String, secret: String) = viewModelScope.launch { store.setServer(url, id, secret) }
-    fun setNeedsYou(v: Boolean) = viewModelScope.launch { store.setNotifyNeedsYou(v) }
-    fun setFinished(v: Boolean) = viewModelScope.launch { store.setNotifyFinished(v) }
-    fun setWorking(v: Boolean) = viewModelScope.launch { store.setNotifyWorking(v) }
     fun setPlanFirst(v: Boolean) = viewModelScope.launch { store.setPlanFirst(v) }
 }
 
@@ -477,6 +549,7 @@ class NewTaskViewModel(private val repo: AntonRepository, private val store: Set
     val defaultBranch = MutableStateFlow<String?>(null)
     private var repoDefaults = mapOf<String, String>()
     val models = MutableStateFlow<List<ModelDto>>(emptyList())
+    val startModel = MutableStateFlow<String?>(null)
     val creation = TaskCreation(viewModelScope)
     val planFirst = store.planFirst.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
@@ -488,7 +561,10 @@ class NewTaskViewModel(private val repo: AntonRepository, private val store: Set
                 defaultBranch.value = list.firstOrNull()?.defaultBranch
                 repos.value.firstOrNull()?.first?.let { pickRepo(it) }
             }
-            runCatching { repo.api.models() }.onSuccess { r -> models.value = r.models }
+            runCatching { repo.models() }.onSuccess { r ->
+                models.value = r.models
+                store.defaultModel.collect { startModel.value = r.startsOn(it) }
+            }
         }
     }
 
@@ -504,7 +580,7 @@ class NewTaskViewModel(private val repo: AntonRepository, private val store: Set
     fun start() = viewModelScope.launch {
         if (creation.incognito) {
             creation.startIncognito { id, text, outgoing ->
-                repo.sendIncognito(id, text, outgoing, creation.model, creation.reasoning)
+                repo.sendIncognito(id, text, outgoing, incognitoModel(creation.model, repo.auto.value), creation.reasoning)
             }
         } else {
             creation.start(planFirst.value, repo.api::createSession) { id, text, outgoing ->

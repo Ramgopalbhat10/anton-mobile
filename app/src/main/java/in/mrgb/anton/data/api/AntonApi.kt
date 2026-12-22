@@ -119,7 +119,7 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
 
     suspend fun space(id: String) = get<SpaceDto>("/api/mobile/spaces/$id")
 
-    suspend fun models() = get<ModelsResponse>("/api/mobile/models")
+    suspend fun models() = get<ModelsResponse>("/api/models").marked()
 
     suspend fun projects() = get<ProjectsResponse>("/api/projects").projects
 
@@ -166,6 +166,63 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
 
     suspend fun sessionJoins(id: String): List<JoinDto> = get<JoinsResponse>("/api/sessions/$id/joins").joins
 
+    suspend fun push() = get<PushViewDto>("/api/push")
+
+    suspend fun addPushDevice(endpoint: String, keys: `in`.mrgb.anton.push.WebPushKeys, name: String, replaces: String?) =
+        post<PushViewDto>("/api/push/devices", kotlinx.serialization.json.buildJsonObject {
+            put("endpoint", kotlinx.serialization.json.JsonPrimitive(endpoint))
+            put("keys", JsonObject(mapOf("p256dh" to kotlinx.serialization.json.JsonPrimitive(keys.p256dh), "auth" to kotlinx.serialization.json.JsonPrimitive(keys.authSecret))))
+            put("name", kotlinx.serialization.json.JsonPrimitive(name.take(100)))
+            replaces?.let { put("replaces", kotlinx.serialization.json.JsonPrimitive(it)) }
+        }.toString())
+
+    /** The server names a device by the start of its endpoint's hash. */
+    private fun deviceId(endpoint: String) = java.util.Base64.getUrlEncoder().withoutPadding()
+        .encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(endpoint.toByteArray())).take(16)
+
+    suspend fun removePushDevice(endpoint: String) = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(url("/api/push/devices/${deviceId(endpoint)}")).withAuth().delete().build()
+        http.newCall(req).execute().use { if (!it.isSuccessful) throw ApiError(it.code, it.body?.string().orEmpty()) }
+    }
+
+    suspend fun testPush(endpoint: String) = post<JsonObject>("/api/push/test", """{"device":"${deviceId(endpoint)}"}""")
+
+    suspend fun setPushFinished(on: Boolean) = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(url("/api/push/options")).withAuth()
+            .put("""{"finished":$on}""".toRequestBody("application/json".toMediaType())).build()
+        http.newCall(req).execute().use { if (!it.isSuccessful) throw ApiError(it.code, it.body?.string().orEmpty()) }
+    }
+
+    suspend fun inbox() = get<InboxDto>("/api/notifications")
+
+    /** Marks rows read by id, by task, or all of them; answers with the Inbox as it is then. */
+    suspend fun markRead(ids: List<String>? = null, sessionId: String? = null, all: Boolean = false) =
+        post<InboxDto>("/api/notifications/read", kotlinx.serialization.json.buildJsonObject {
+            ids?.let { list -> put("ids", kotlinx.serialization.json.JsonArray(list.map { kotlinx.serialization.json.JsonPrimitive(it) })) }
+            sessionId?.let { put("sessionId", kotlinx.serialization.json.JsonPrimitive(it)) }
+            if (all) put("all", kotlinx.serialization.json.JsonPrimitive(true))
+        }.toString())
+
+    /** Refused with 409 once the task no longer waits on what the row shows. */
+    suspend fun answerNotice(id: String, text: String) = post<InboxDto>(
+        "/api/notifications/$id/answer", JsonObject(mapOf("text" to kotlinx.serialization.json.JsonPrimitive(text))).toString(),
+    )
+
+    suspend fun approveNotice(id: String, plan: String) = post<InboxDto>(
+        "/api/notifications/$id/answer",
+        JsonObject(mapOf("approve" to kotlinx.serialization.json.JsonPrimitive(true), "plan" to kotlinx.serialization.json.JsonPrimitive(plan))).toString(),
+    )
+
+    suspend fun toolApprovals(id: String) = get<ToolApprovalsResponse>("/api/sessions/$id/tool-approvals").approvals
+
+    suspend fun mailApprovals(id: String) = get<MailApprovalsResponse>("/api/sessions/$id/mail").approvals
+
+    suspend fun decideTool(id: String, approval: String, run: Boolean) =
+        post<ToolApprovalDto>("/api/sessions/$id/tool-approvals/$approval", """{"run":$run}""")
+
+    suspend fun decideMail(id: String, approval: String, send: Boolean) =
+        post<MailApprovalDto>("/api/sessions/$id/mail/$approval", """{"send":$send}""")
+
     /** The agent's todo list for the task — the list the web's composer pill shows. */
     suspend fun sessionTodos(id: String): List<TodoDto> = get<TodosResponse>("/api/sessions/$id/todos").list?.todos.orEmpty()
 
@@ -174,6 +231,9 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
         get("/api/sessions/$id/changes" + if (branch) "?scope=branch" else "")
 
     /** The full session row, for what the facade trims off (its reasoning level). */
+    /** Whether the task runs on Auto, which the facade's row leaves out. */
+    suspend fun sessionOnAuto(id: String): Boolean = get<JsonObject>("/api/sessions/$id")["auto"] is JsonObject
+
     suspend fun sessionReasoning(id: String): String? =
         get<JsonObject>("/api/sessions/$id")["reasoning"].str()
 
@@ -273,11 +333,12 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
     suspend fun resumeSession(id: String) = post<JsonObject>("/api/sessions/$id/resume")
 
     /** [reasoning] is sent only with [setReasoning]: null there means the model's default. */
-    suspend fun updateSession(id: String, model: String? = null, resolved: Boolean? = null, reasoning: String? = null, setReasoning: Boolean = false): SessionDto =
+    suspend fun updateSession(id: String, model: String? = null, resolved: Boolean? = null, reasoning: String? = null, setReasoning: Boolean = false, planMode: Boolean? = null): SessionDto =
         withContext(Dispatchers.IO) {
             val bodyJson = kotlinx.serialization.json.buildJsonObject {
                 model?.let { put("model", kotlinx.serialization.json.JsonPrimitive(it)) }
                 if (setReasoning) put("reasoning", reasoning?.let { kotlinx.serialization.json.JsonPrimitive(it) } ?: kotlinx.serialization.json.JsonNull)
+                planMode?.let { put("planMode", kotlinx.serialization.json.JsonPrimitive(it)) }
                 resolved?.let { put("resolved", kotlinx.serialization.json.JsonPrimitive(it)) }
             }.toString()
             val req = Request.Builder().url(url("/api/sessions/$id")).withAuth()
@@ -288,6 +349,23 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
                 json.decodeFromString<SessionDto>(text.ifBlank { "{}" }.let { if (it == "{}") "{\"id\":\"$id\"}" else it })
             }
         }
+
+    private suspend fun patchSession(id: String, change: JsonObject) = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(url("/api/sessions/$id")).withAuth()
+            .patch(change.toString().toRequestBody("application/json".toMediaType())).build()
+        http.newCall(req).execute().use { if (!it.isSuccessful) throw ApiError(it.code, it.body?.string().orEmpty()) }
+    }
+
+    suspend fun editTask(id: String, title: String? = null, pinned: Boolean? = null, resolved: Boolean? = null) =
+        patchSession(id, kotlinx.serialization.json.buildJsonObject {
+            title?.let { put("title", kotlinx.serialization.json.JsonPrimitive(it)) }
+            pinned?.let { put("pinned", kotlinx.serialization.json.JsonPrimitive(it)) }
+            resolved?.let { put("resolved", kotlinx.serialization.json.JsonPrimitive(it)) }
+        })
+
+    /** Null takes the task out of its project. */
+    suspend fun moveTask(id: String, spaceId: String?) =
+        patchSession(id, JsonObject(mapOf("spaceId" to kotlinx.serialization.json.JsonPrimitive(spaceId))))
 
     suspend fun deleteSession(id: String) = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url("/api/sessions/$id")).withAuth().delete().build()

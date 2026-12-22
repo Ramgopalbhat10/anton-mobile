@@ -23,20 +23,24 @@ fun SettingsScreen(
     baseUrl: String,
     cfId: String,
     cfSecret: String,
-    notifyNeedsYou: Boolean,
-    notifyFinished: Boolean,
-    notifyWorking: Boolean,
+    push: `in`.mrgb.anton.push.PushState,
+    pushFinished: Boolean?,
+    pushNote: String?,
     planFirst: Boolean,
     defaultModel: String?,
     onServer: (String, String, String) -> Unit,
-    onToggleNeedsYou: (Boolean) -> Unit,
-    onToggleFinished: (Boolean) -> Unit,
-    onToggleWorking: (Boolean) -> Unit,
+    onPush: (Boolean) -> Unit,
+    onPushFinished: (Boolean) -> Unit,
+    onPushTest: () -> Unit,
     onTogglePlanFirst: (Boolean) -> Unit,
     tabIndex: Int,
     onNav: (Int) -> Unit,
     onNew: () -> Unit = {},
+    models: List<`in`.mrgb.anton.data.api.ModelDto> = emptyList(),
+    onDefaultModel: (String) -> Unit = {},
+    onLoadModels: () -> Unit = {},
 ) {
+    var picking by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     val host = baseUrl.removePrefix("https://").removePrefix("http://").trimEnd('/')
     Column(Modifier.fillMaxSize().background(Anton.Panel)) {
@@ -67,16 +71,31 @@ fun SettingsScreen(
             }
             GroupLabel("Notify me")
             AntonCard(Modifier.fillMaxWidth()) {
-                ToggleRow("Needs you", "questions, plan approvals, failures", notifyNeedsYou, onToggleNeedsYou)
-                Hairline()
-                ToggleRow("Finished", "task done or PR opened", notifyFinished, onToggleFinished)
-                Hairline()
-                ToggleRow("Working updates", "silent while the app is open", notifyWorking, onToggleWorking)
+                val on = push != `in`.mrgb.anton.push.PushState.Off
+                ToggleRow(
+                    "Notifications on this phone",
+                    when (push) {
+                        `in`.mrgb.anton.push.PushState.Off -> "questions, plans and failures"
+                        `in`.mrgb.anton.push.PushState.Connecting -> "connecting…"
+                        `in`.mrgb.anton.push.PushState.On -> "on for questions, plans and failures"
+                        `in`.mrgb.anton.push.PushState.Failed -> "couldn't connect; turn off and on to retry"
+                    },
+                    on, onPush,
+                )
+                if (push == `in`.mrgb.anton.push.PushState.On) {
+                    pushFinished?.let { finished ->
+                        Hairline()
+                        ToggleRow("Finished tasks too", "applies to all your devices", finished, onPushFinished)
+                    }
+                    Hairline()
+                    ListRow("Send a test", onClick = onPushTest)
+                }
             }
+            pushNote?.let { Text(it, style = Type.Small, color = Anton.TextSecondary, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
             GroupLabel("Defaults")
             AntonCard(Modifier.fillMaxWidth()) {
-                ListRow("Model", trailing = {
-                    Text(defaultModel?.substringAfterLast('/') ?: "server default", style = Type.Small, color = Anton.TextTertiary)
+                ListRow("Model", onClick = { onLoadModels(); picking = true }, trailing = {
+                    Text(defaultModel?.let { Catalog.chipLabel(models, it) } ?: "server default", style = Type.Small, color = Anton.TextTertiary)
                 })
                 Hairline()
                 ToggleRow("Plan first", "new tasks open in plan mode", planFirst, onTogglePlanFirst)
@@ -89,6 +108,9 @@ fun SettingsScreen(
         }
         }
         BottomBar(tabIndex, onNav, onNew)
+    }
+    if (picking) {
+        ModelPickerSheet(models, defaultModel.orEmpty(), onPick = { id, _ -> onDefaultModel(id); picking = false }, onDismiss = { picking = false })
     }
     if (editing) {
         ServerSheet(baseUrl, cfId, cfSecret, onSave = { u, i, s -> onServer(u, i, s); editing = false }, onDismiss = { editing = false })
@@ -115,7 +137,7 @@ private fun ServerSheet(
     var secret by remember { mutableStateOf(cfSecret) }
     AntonSheet(onDismiss = onDismiss, title = "Server", subtitle = "Every request carries the service token, including the live stream.") {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).imePadding(),
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Field("Server URL") {
