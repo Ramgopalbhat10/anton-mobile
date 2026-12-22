@@ -41,6 +41,7 @@ internal class TaskAttachmentServer : AutoCloseable {
                     url.encodedPath == "/api/sessions" ->
                         if (createStatus != 200) MockResponse().setResponseCode(createStatus).setBody("Create failed")
                         else response("""{"session":{"id":"$nextSessionId","title":"What is this image about?"}}""")
+                    url.encodedPath.startsWith("/api/sessions/") && request.method == "PATCH" -> response("""{"id":"${url.pathSegments.last()}"}""")
                     url.encodedPath.startsWith("/api/sessions/") && request.method == "DELETE" -> MockResponse().setResponseCode(deleteStatus)
                     url.encodedPath.endsWith("/attachments") -> {
                         if (uploadStatus != 200) return MockResponse().setResponseCode(uploadStatus).setBody("Upload failed")

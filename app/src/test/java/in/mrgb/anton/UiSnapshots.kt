@@ -367,6 +367,23 @@ class UiSnapshots {
     }
 
     @Test
+    fun threadPlan() = snap {
+        val plan = "1. Add a `theme` field to settings\n2. Read it before the first paint\n3. Cover both themes in the UI tests"
+        ThreadScreen(
+            bundle = SessionBundleDto(session = tasks[2].copy(planMode = true, plan = plan, threadState = "waiting")),
+            messages = listOf(
+                MessageDto("u", "user", parts = listOf(PartDto(type = "text", text = "Add a light theme"))),
+                MessageDto("a", "assistant", hasUsage = true, parts = listOf(PartDto(type = "plan", text = plan))),
+            ),
+            diffs = emptyList(),
+            models = models, reasoning = null, sending = false,
+            webUrl = "https://code.mrgb.in",
+            onBack = {}, onSend = { _, _ -> }, onAbort = {}, onStop = {},
+            onModel = { _, _ -> }, onLoadModels = {},
+        )
+    }
+
+    @Test
     fun threadTodos() = snap {
         ThreadScreen(
             bundle = SessionBundleDto(session = tasks[2].copy(working = true, threadState = "working")),
