@@ -392,6 +392,16 @@ class UiSnapshots {
     }
 
     @Test
+    fun taskMenu() = snap {
+        val spaces = listOf(`in`.mrgb.anton.data.api.SpaceDto("a", "Automations"), `in`.mrgb.anton.data.api.SpaceDto("b", "Website"))
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp)) {
+            `in`.mrgb.anton.ui.components.TaskMenuPage.entries.forEach { page ->
+                `in`.mrgb.anton.ui.components.TaskMenu(tasks[2].copy(spaceId = "a"), spaces, `in`.mrgb.anton.ui.components.TaskMenuActions(), page, {}, {})
+            }
+        }
+    }
+
+    @Test
     fun approvalCards() = snap {
         val args = kotlinx.serialization.json.JsonObject(mapOf("job_id" to kotlinx.serialization.json.JsonPrimitive("nightly-sync"), "wait" to kotlinx.serialization.json.JsonPrimitive(true)))
         val call = `in`.mrgb.anton.data.api.ToolApprovalDto("tool_1", "composio__databricks__submit_run", "composio:databricks", args, "pending")
