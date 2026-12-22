@@ -32,6 +32,10 @@ data class UnreadDto(@SerialName("needs-you") val needsYou: Int = 0, val replies
 @Serializable
 data class InboxDto(val notifications: List<NoticeDto> = emptyList(), val unread: UnreadDto = UnreadDto())
 
+/** GET /api/push: the key subscriptions are made for, and whether finished tasks notify too. */
+@Serializable
+data class PushViewDto(val publicKey: String = "", val finished: Boolean = false)
+
 /** Newest first, under Today, Yesterday, This week and Older. */
 fun inboxDays(rows: List<NoticeDto>, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): List<Pair<String, List<NoticeDto>>> =
     rows.map { it to (runCatching { Instant.parse(it.createdAt) }.getOrNull() ?: Instant.EPOCH) }

@@ -166,6 +166,33 @@ class AntonApi(cacheDir: File? = null, private val config: () -> ServerConfig) {
 
     suspend fun sessionJoins(id: String): List<JoinDto> = get<JoinsResponse>("/api/sessions/$id/joins").joins
 
+    suspend fun push() = get<PushViewDto>("/api/push")
+
+    suspend fun addPushDevice(endpoint: String, keys: `in`.mrgb.anton.push.WebPushKeys, name: String, replaces: String?) =
+        post<PushViewDto>("/api/push/devices", kotlinx.serialization.json.buildJsonObject {
+            put("endpoint", kotlinx.serialization.json.JsonPrimitive(endpoint))
+            put("keys", JsonObject(mapOf("p256dh" to kotlinx.serialization.json.JsonPrimitive(keys.p256dh), "auth" to kotlinx.serialization.json.JsonPrimitive(keys.authSecret))))
+            put("name", kotlinx.serialization.json.JsonPrimitive(name.take(100)))
+            replaces?.let { put("replaces", kotlinx.serialization.json.JsonPrimitive(it)) }
+        }.toString())
+
+    /** The server names a device by the start of its endpoint's hash. */
+    private fun deviceId(endpoint: String) = java.util.Base64.getUrlEncoder().withoutPadding()
+        .encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(endpoint.toByteArray())).take(16)
+
+    suspend fun removePushDevice(endpoint: String) = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(url("/api/push/devices/${deviceId(endpoint)}")).withAuth().delete().build()
+        http.newCall(req).execute().use { if (!it.isSuccessful) throw ApiError(it.code, it.body?.string().orEmpty()) }
+    }
+
+    suspend fun testPush(endpoint: String) = post<JsonObject>("/api/push/test", """{"device":"${deviceId(endpoint)}"}""")
+
+    suspend fun setPushFinished(on: Boolean) = withContext(Dispatchers.IO) {
+        val req = Request.Builder().url(url("/api/push/options")).withAuth()
+            .put("""{"finished":$on}""".toRequestBody("application/json".toMediaType())).build()
+        http.newCall(req).execute().use { if (!it.isSuccessful) throw ApiError(it.code, it.body?.string().orEmpty()) }
+    }
+
     suspend fun inbox() = get<InboxDto>("/api/notifications")
 
     /** Marks rows read by id, by task, or all of them; answers with the Inbox as it is then. */

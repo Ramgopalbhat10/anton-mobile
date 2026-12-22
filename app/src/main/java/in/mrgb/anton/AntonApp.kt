@@ -13,6 +13,8 @@ class AntonApp : Application() {
         private set
     lateinit var repository: AntonRepository
         private set
+    lateinit var push: `in`.mrgb.anton.push.Push
+        private set
     /** Decoded images for the transcript (attachments, screenshots), shared app-wide. */
     lateinit var images: `in`.mrgb.anton.ui.components.ImageStore
         private set
@@ -23,6 +25,7 @@ class AntonApp : Application() {
         // The API reads config lazily, so Settings edits apply to the next request.
         val api = AntonApi(java.io.File(cacheDir, "http")) { runBlocking { store.config.first() } }
         repository = AntonRepository(api)
+        push = `in`.mrgb.anton.push.Push(this, api).also { it.resume() }
         images = `in`.mrgb.anton.ui.components.ImageStore(api)
     }
 }
